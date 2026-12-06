@@ -218,6 +218,24 @@ enum PostProcessOutcome {
     Failed,
 }
 
+/// Loads a local cleanup model in the background so it is ready when the
+/// recording ends. Failure only means the cleanup request loads it instead.
+fn warm_up_post_processor(settings: AppSettings) {
+    let Some(provider) = settings.active_post_process_provider().cloned() else {
+        return;
+    };
+    let model = settings
+        .post_process_models
+        .get(&provider.id)
+        .cloned()
+        .unwrap_or_default();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = crate::llm_client::warm_up_local_model(&provider, &model).await {
+            debug!("{}", e);
+        }
+    });
+}
+
 async fn post_process_transcription(
     settings: &AppSettings,
     transcription: &str,
@@ -533,6 +551,9 @@ impl ShortcutAction for TranscribeAction {
                 debug!("VAD pre-load failed: {}", e);
             }
         });
+        if self.post_process {
+            warm_up_post_processor(get_settings(app));
+        }
         let kickoff_elapsed = kickoff_started.elapsed();
 
         // Don't open the mic if nothing can transcribe the recording. A load

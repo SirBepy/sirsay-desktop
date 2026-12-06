@@ -289,6 +289,43 @@ fn shared_client(base_url: &str) -> Result<&'static reqwest::Client, String> {
     Ok(cell.get_or_init(|| client))
 }
 
+/// Ask a local server to load the cleanup model before it is needed. Ollama
+/// drops a model after a few idle minutes and reloading takes around 12 s, so
+/// this runs while the user is still talking. A one-token request is the load
+/// trigger every OpenAI-compatible server understands. Only a custom provider
+/// on this machine qualifies: elsewhere the request would cost money or leave
+/// the machine before anything was dictated.
+pub async fn warm_up_local_model(
+    provider: &PostProcessProvider,
+    model: &str,
+) -> Result<(), String> {
+    if provider.id != "custom" || !is_loopback(&provider.base_url) || model.trim().is_empty() {
+        return Ok(());
+    }
+    let url = format!(
+        "{}/chat/completions",
+        provider.base_url.trim_end_matches('/')
+    );
+    let body = serde_json::json!({
+        "model": model,
+        "messages": [{ "role": "user", "content": "ok" }],
+        "max_tokens": 1,
+        "reasoning_effort": "none",
+        "stream": false,
+    });
+    let response = create_client(provider, "")?
+        .post(&url)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| report_reqwest_error("Model warm-up failed", &e))?;
+    if response.status().is_success() {
+        Ok(())
+    } else {
+        Err(format!("Model warm-up got status {}", response.status()))
+    }
+}
+
 /// Create an HTTP client with provider-specific headers
 fn create_client(provider: &PostProcessProvider, api_key: &str) -> Result<ProviderClient, String> {
     Ok(ProviderClient {
@@ -784,6 +821,44 @@ mod tests {
             reasoning,
         };
         serde_json::to_value(&request).unwrap()
+    }
+
+    #[tokio::test]
+    async fn warm_up_sends_a_one_token_request_to_a_local_custom_provider() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut received = Vec::new();
+            let mut chunk = [0_u8; 1024];
+            while !String::from_utf8_lossy(&received).ends_with('}') {
+                let read = stream.read(&mut chunk).await.unwrap();
+                assert!(read > 0, "connection closed before the body arrived");
+                received.extend_from_slice(&chunk[..read]);
+            }
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+            String::from_utf8(received).unwrap()
+        });
+
+        let local = provider("custom", &format!("http://{address}/v1"));
+        warm_up_local_model(&local, "some-model").await.unwrap();
+
+        let request = server.await.unwrap();
+        assert!(request.starts_with("POST /v1/chat/completions"));
+        assert!(request.contains("\"max_tokens\":1"));
+        assert!(request.contains("\"model\":\"some-model\""));
+    }
+
+    #[tokio::test]
+    async fn warm_up_stays_silent_for_hosted_and_remote_providers() {
+        // TEST-NET-1 never answers, so returning at once proves nothing was sent.
+        let remote = provider("custom", "http://192.0.2.1/v1");
+        assert_eq!(warm_up_local_model(&remote, "some-model").await, Ok(()));
+        let hosted = provider("openai", "http://127.0.0.1:1/v1");
+        assert_eq!(warm_up_local_model(&hosted, "some-model").await, Ok(()));
     }
 
     #[test]
