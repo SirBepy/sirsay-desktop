@@ -117,8 +117,18 @@ struct ChatCompletionRequest {
     stream: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     response_format: Option<ResponseFormat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    temperature: Option<f32>,
     #[serde(flatten)]
     reasoning: ReasoningParams,
+}
+
+/// Local models behind the custom provider need temperature 0: Ollama defaults
+/// to 1.0 when the field is absent, and cleanup then drops sentences or drifts
+/// language between identical dictations. Hosted providers keep their default,
+/// since some of their models reject the field.
+fn cleanup_temperature(provider: &PostProcessProvider) -> Option<f32> {
+    (provider.id == "custom").then_some(0.0)
 }
 
 #[derive(Debug, Deserialize)]
@@ -494,6 +504,7 @@ pub async fn send_chat_completion_with_schema(
         messages,
         stream: false,
         response_format,
+        temperature: cleanup_temperature(provider),
         reasoning,
     };
 
@@ -769,9 +780,18 @@ mod tests {
             }],
             stream: false,
             response_format: None,
+            temperature: None,
             reasoning,
         };
         serde_json::to_value(&request).unwrap()
+    }
+
+    #[test]
+    fn only_custom_provider_pins_temperature_to_zero() {
+        let local = provider("custom", "http://localhost:11434/v1");
+        assert_eq!(cleanup_temperature(&local), Some(0.0));
+        let hosted = provider("openai", "https://api.openai.com/v1");
+        assert_eq!(cleanup_temperature(&hosted), None);
     }
 
     async fn serve_one_response(status: &str, body: &str) -> String {
