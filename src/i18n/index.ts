@@ -15,12 +15,25 @@ const localeModules = import.meta.glob<{ default: Record<string, unknown> }>(
   { eager: true },
 );
 
+// Locale files keep upstream's "Handy" so upstream merges stay clean; the name
+// is swapped on load. The donate line stays: that button pays upstream's author.
+const rebrand = (value: unknown, key: string): unknown => {
+  if (key === "supportDevelopment") return value;
+  if (typeof value === "string") return value.replace(/Handy/g, "SirSay");
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, rebrand(v, k)]),
+  );
+};
+
 // Build resources from discovered locale files
 const resources: Record<string, { translation: Record<string, unknown> }> = {};
 for (const [path, module] of Object.entries(localeModules)) {
   const langCode = path.match(/\.\/locales\/(.+)\/translation\.json/)?.[1];
   if (langCode) {
-    resources[langCode] = { translation: module.default };
+    resources[langCode] = {
+      translation: rebrand(module.default, "") as Record<string, unknown>,
+    };
   }
 }
 

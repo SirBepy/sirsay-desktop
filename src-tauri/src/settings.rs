@@ -1465,11 +1465,18 @@ fn self_update_possible() -> bool {
     true
 }
 
+/// The inherited updater endpoint serves upstream Handy, which would install
+/// over SirSay. Set to `false` once SirSay Desktop publishes its own feed.
+const FORK_HAS_NO_UPDATE_FEED: bool = true;
+
 /// Update checks are forced off (without touching the persisted setting) when
 /// `HANDY_DISABLE_UPDATER` is set — e.g. by the Nix package, since self-update
 /// can't work against an immutable /nix/store install — or when this build
 /// cannot install its own update (see `linux_self_update_possible`).
 pub fn update_checks_forced_disabled() -> bool {
+    if FORK_HAS_NO_UPDATE_FEED {
+        return true;
+    }
     use std::sync::OnceLock;
     static IS_UPDATER_DISABLED: OnceLock<bool> = OnceLock::new();
     *IS_UPDATER_DISABLED
@@ -1519,6 +1526,14 @@ pub fn get_recording_retention_period(app: &AppHandle) -> RecordingRetentionPeri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upstream_updates_are_never_offered() {
+        let mut settings = get_default_settings();
+        settings.update_checks_enabled = true;
+
+        assert!(!update_checks_effectively_enabled(&settings));
+    }
 
     #[test]
     fn stored_binding_returns_the_requested_binding() {

@@ -107,22 +107,22 @@ The raw binary (`src-tauri/target/release/handy`) cannot run standalone — it n
 
 ```bash
 cd /tmp
-ar x /path/to/Handy/src-tauri/target/release/bundle/deb/Handy_*_amd64.deb data.tar.gz
+ar x /path/to/Handy/src-tauri/target/release/bundle/deb/SirSay_*_amd64.deb data.tar.gz
 tar xzf data.tar.gz
 sudo cp usr/bin/handy /usr/bin/
 sudo cp -a usr/lib/. /usr/lib/
 sudo cp -r usr/share/icons/hicolor/* /usr/share/icons/hicolor/
-sudo cp usr/share/applications/Handy.desktop /usr/share/applications/
+sudo cp usr/share/applications/SirSay.desktop /usr/share/applications/
 ```
 
-The runtime libraries live in the app-private `/usr/lib/Handy/` (on the binary's rpath), so no `ldconfig` step is needed.
+The runtime libraries live in the app-private `/usr/lib/SirSay/` (on the binary's rpath), so no `ldconfig` step is needed.
 
 After subsequent rebuilds, copy the binary and any refreshed runtime libraries:
 
 ```bash
 sudo cp src-tauri/target/release/handy /usr/bin/
-sudo mkdir -p /usr/lib/Handy
-sudo cp -a src-tauri/transcribe-libs/. /usr/lib/Handy/
+sudo mkdir -p /usr/lib/SirSay
+sudo cp -a src-tauri/transcribe-libs/. /usr/lib/SirSay/
 ```
 
 Resources only need re-copying if they change upstream (new icons, sounds, models, etc.).
@@ -135,13 +135,13 @@ Local builds use the ad-hoc `signingIdentity: "-"`. A rebuild can have a new mac
 identity while the old **System Settings > Privacy & Security > Accessibility** entry
 remains visibly enabled, leaving Handy on `Waiting...`.
 
-After installing the final bundle at `/Applications/Handy.app`, quit Handy, clear only its
+After installing the final bundle at `/Applications/SirSay.app`, quit Handy, clear only its
 stale Accessibility record, then reopen it:
 
 ```bash
 osascript -e 'tell application id "com.pais.handy" to quit' || true
 tccutil reset Accessibility com.pais.handy
-open /Applications/Handy.app
+open /Applications/SirSay.app
 ```
 
 Grant Accessibility again when prompted. This does not reset Microphone or other TCC
@@ -152,7 +152,7 @@ bundles:
 
 ```bash
 codesign -dr - /path/to/previous/Handy.app 2>&1
-codesign -dr - /Applications/Handy.app 2>&1
+codesign -dr - /Applications/SirSay.app 2>&1
 ```
 
 An ad-hoc requirement contains a `cdhash`; a changed requirement confirms the rebuild is
@@ -168,7 +168,7 @@ and stale-permission report.
 The error from Tauri:
 
 ```
-Bundling Handy_*_amd64.AppImage
+Bundling SirSay_*_amd64.AppImage
 failed to bundle project `failed to run linuxdeploy`
 ```
 
@@ -177,7 +177,7 @@ Tauri swallows the real linuxdeploy error. To see it, run linuxdeploy manually:
 ```bash
 cd src-tauri/target/release/bundle/appimage
 ~/.cache/tauri/linuxdeploy-x86_64.AppImage --appimage-extract-and-run \
-  --appdir Handy.AppDir --plugin gtk --output appimage
+  --appdir SirSay.AppDir --plugin gtk --output appimage
 ```
 
 **Workaround:** The binary, deb, and rpm bundles all build fine — only the AppImage step fails. To skip it:

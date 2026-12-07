@@ -1,21 +1,69 @@
-# Handy
+# SirSay Desktop
 
-[![Discord](https://img.shields.io/badge/Discord-%235865F2.svg?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com/invite/WVBeWsNXK4)
+<p align="center">
+  <img src="docs/readme/banner.png" alt="SirSay Desktop: press a shortcut, speak, and the text lands where your cursor is" width="100%">
+</p>
 
-**A free, open source, and extensible speech-to-text application that works completely offline.**
+<p align="center"><b>Offline dictation for your computer, with a mustache.</b></p>
 
-Handy is a cross-platform desktop application that provides simple, privacy-focused speech transcription. Press a shortcut, speak, and have your words appear in any text field. This happens on your own computer without sending any information to the cloud.
+<p align="center">
+  <a href="#build-and-run">Build and run</a> ·
+  <a href="https://github.com/SirBepy/sirsay-android">SirSay Android</a> ·
+  <a href="https://github.com/cjpais/Handy">Upstream Handy</a>
+</p>
 
-## Why Handy?
+<p align="center">
+  <img src="https://img.shields.io/badge/fork%20of-cjpais%2FHandy-4F46E5?style=flat-square" alt="Fork of cjpais/Handy">
+  <img src="https://img.shields.io/badge/Tauri-2-312E81?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2">
+  <img src="https://img.shields.io/badge/Rust-backend-312E81?style=flat-square&logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/React-frontend-312E81?style=flat-square&logo=react&logoColor=white" alt="React">
+  <img src="https://img.shields.io/badge/license-MIT-4F46E5?style=flat-square" alt="MIT license">
+</p>
 
-Handy was created to fill the gap for a truly open source, extensible speech-to-text tool. As stated on [handy.computer](https://handy.computer):
+> **SirSay Desktop is a fork of [Handy](https://github.com/cjpais/Handy) by [CJ Pais](https://github.com/cjpais).** The speech engine, the app and nearly all of the code are Handy's work. If you want the official app with installers and updates, get Handy at [handy.computer](https://handy.computer).
 
-- **Free**: Accessibility tooling belongs in everyone's hands, not behind a paywall
-- **Open Source**: Together we can build further. Extend Handy for yourself and contribute to something bigger
-- **Private**: Your voice stays on your computer. Get transcriptions without sending audio to the cloud
-- **Simple**: One tool, one job. Transcribe what you say and put it into a text box
+## What it does
 
-## How It Works
+Hold or tap a shortcut, talk, and your words are pasted into whatever app you are using. Transcription runs on your own computer, so audio is never uploaded.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/readme/general.png" alt="SirSay general settings"><br><sub>Shortcuts and microphone</sub></td>
+    <td width="50%"><img src="docs/readme/models.png" alt="SirSay model list"><br><sub>Pick a local speech model</sub></td>
+  </tr>
+</table>
+
+## What SirSay adds
+
+| Change                 | What you get                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| **Warm cleanup model** | The local AI cleanup model starts loading when you start recording, so the cleaned text arrives sooner.                  |
+| **Steady cleanup**     | Custom-provider cleanup runs at temperature 0, so the same words come out the same way.                                  |
+| **Its own look**       | The SirSay name, mustache icons and indigo accent, matching [SirSay Android](https://github.com/SirBepy/sirsay-android). |
+| **No self-update**     | Handy's updater is switched off, because it would install Handy over SirSay.                                             |
+
+Coming from Handy? SirSay keeps the same app identifier, so your settings, history and downloaded models are picked up as they are. Run one of the two at a time. If Handy started at login, turn that off in Handy first. If you uninstall Handy, leave "delete application data" unchecked, or SirSay loses the shared settings and models. To move a portable Handy, install SirSay into the same folder.
+
+## Build and run
+
+There are no prebuilt SirSay downloads yet. With [Rust](https://rustup.rs/) and [Bun](https://bun.sh/) installed:
+
+```bash
+bun install
+mkdir -p src-tauri/resources/models
+curl -L -o src-tauri/resources/models/silero-vad-v6.2-F32.gguf https://huggingface.co/handy-computer/silero-vad-v6.2-gguf/resolve/main/silero-vad-v6.2-F32.gguf
+bun run tauri dev      # run it
+bun run tauri build    # make an installer
+```
+
+Platform requirements are in [BUILD.md](BUILD.md). The executable is still called `handy`, so command-line flags and scripts keep working.
+
+## Handy reference
+
+These notes come from Handy and apply to SirSay too. Where they say Handy, read SirSay.
+
+<details>
+<summary><b>How It Works</b></summary>
 
 1. **Press** a configurable keyboard shortcut: hold it to record and release to stop, or tap it to toggle recording on and off (Hold-only and Toggle-only modes are also available)
 2. **Speak** your words while the shortcut is active
@@ -30,66 +78,10 @@ The process is entirely local:
   - **Parakeet V3** - CPU-optimized model with excellent performance and automatic language detection
 - Works on Windows, macOS, and Linux
 
-## Quick Start
+</details>
 
-### Installation
-
-1. Download the latest release from the [releases page](https://github.com/cjpais/Handy/releases) or the [website](https://handy.computer)
-   - **macOS**: Also available via [Homebrew cask](https://formulae.brew.sh/cask/handy): `brew install --cask handy`
-   - **Windows**: Also available via [winget](https://github.com/microsoft/winget-pkgs): `winget install cjpais.Handy` \
-     **Note:** The Homebrew cask and winget package are not maintained by the Handy developers.
-   - **Debian/Ubuntu**: Install the downloaded `.deb` with APT so required dependencies are installed automatically:
-     ```bash
-     sudo apt install ./Handy_*.deb
-     ```
-     Do not use `dpkg -i` unless the dependencies are already installed. If you already used it, run `sudo apt --fix-broken install`.
-2. Install the application
-3. Launch Handy and grant necessary system permissions (microphone, accessibility)
-4. Configure your preferred keyboard shortcuts in Settings
-5. Start transcribing!
-
-### Development Setup
-
-For detailed build instructions including platform-specific requirements, see [BUILD.md](BUILD.md).
-
-## Sponsors
-
-<div align="center">
-  We're grateful for the support of our sponsors who help make Handy possible:
-  <br><br>
-  <a href="https://wordcab.com">
-    <img src="sponsor-images/wordcab.png" alt="Wordcab" width="120" height="120">
-  </a>
-  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://github.com/epicenter-so/epicenter">
-    <img src="sponsor-images/epicenter.png" alt="Epicenter" width="120" height="120">
-  </a>
-  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://boltai.com?utm_source=handy">
-    <img src="sponsor-images/boltai.jpg" alt="Bolt AI" width="120" height="120">
-  </a>
-  &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://cantydigital.com.au/">
-    <img src="sponsor-images/cantydigital.png" alt="Canty Digital" width="120" height="120">
-  </a>
-</div>
-
-## Integrations
-
-<a href="https://www.raycast.com/mattiacolombomc/handy" title="Install Handy Raycast Extension"><img src="https://www.raycast.com/mattiacolombomc/handy/install_button@2x.png?v=1.1" height="64" style="height: 64px;" alt="Install handy Raycast Extension" /></a>
-
-Control Handy from [Raycast](https://www.raycast.com) — start/stop recording, browse transcript history, manage dictionary, switch models and languages.
-
-[Source](https://github.com/mattiacolombomc/raycast-handy) · by [@mattiacolombomc](https://github.com/mattiacolombomc)
-
-### Debug Mode
-
-Handy includes an advanced debug mode for development and troubleshooting. Access it by pressing:
-
-- **macOS**: `Cmd+Shift+D`
-- **Windows/Linux**: `Ctrl+Shift+D`
-
-### CLI Parameters
+<details>
+<summary><b>CLI Parameters</b></summary>
 
 Handy supports command-line flags for controlling a running instance and customizing startup behavior. These work on all platforms (macOS, Windows, Linux). Largely this is a beta feature.
 
@@ -121,10 +113,13 @@ This runs Handy with no window and no tray icon; control it with your shortcut o
 > **macOS tip:** When Handy is installed as an app bundle, invoke the binary directly:
 >
 > ```bash
-> /Applications/Handy.app/Contents/MacOS/Handy --toggle-transcription
+> /Applications/SirSay.app/Contents/MacOS/handy --toggle-transcription
 > ```
 
-### Transcription hook
+</details>
+
+<details>
+<summary><b>Transcription hook</b></summary>
 
 Advanced users on macOS and Linux can rewrite text right before Handy pastes it. Put an executable at `hooks/transcription` in Handy's app data folder (`~/Library/Application Support/com.pais.handy/` on macOS, `~/.local/share/com.pais.handy/` on Linux). Handy writes the text to its stdin, after any LLM post-processing, and pastes its stdout. One trailing newline is removed, and empty output pastes nothing. If the hook fails or runs longer than 30 seconds, the original text is pasted.
 
@@ -143,7 +138,10 @@ EOF
 chmod +x transcription
 ```
 
-## Known Issues & Current Limitations
+</details>
+
+<details>
+<summary><b>Known Issues & Current Limitations</b></summary>
 
 This project is actively being developed and has some [known issues](https://github.com/cjpais/Handy/issues). We believe in transparency about the current state:
 
@@ -264,42 +262,10 @@ Without these tools, Handy falls back to enigo which may have limited compatibil
 - Enable **"Audio Feedback"** (also in Advanced) if you still want audible confirmation of recording state
 - Users who upgrade from older versions or import settings from other platforms may need to manually apply this change
 
-## Verify Release Signatures
+</details>
 
-Handy release artifacts are signed with Tauri's updater signature format. The public key is stored in [`src-tauri/tauri.conf.json`](src-tauri/tauri.conf.json) under `plugins.updater.pubkey`.
-
-To verify a release manually, set `ARTIFACT` to the filename you downloaded, save the `pubkey` value from `src-tauri/tauri.conf.json` to `handy.pub.b64`, then decode the public key and matching `.sig` file from base64 and verify the artifact with `minisign`:
-
-```bash
-# Replace with the file you downloaded
-ARTIFACT="Handy_0.8.1_amd64.AppImage"
-
-python3 - "$ARTIFACT" <<'PY'
-import base64, pathlib, sys
-
-artifact = sys.argv[1]
-
-pub = pathlib.Path("handy.pub.b64").read_text().strip()
-pathlib.Path("handy.pub").write_bytes(base64.b64decode(pub))
-
-sig = pathlib.Path(f"{artifact}.sig").read_text().strip()
-pathlib.Path(f"{artifact}.minisig").write_bytes(base64.b64decode(sig))
-PY
-
-minisign -Vm "$ARTIFACT" \
-  -p handy.pub \
-  -x "$ARTIFACT.minisig"
-```
-
-On success, `minisign` prints:
-
-```text
-Signature and comment signature verified
-```
-
-Do not use `gpg` for these `.sig` files.
-
-## Troubleshooting
+<details>
+<summary><b>Troubleshooting</b></summary>
 
 ### Previous Clipboard Content Is Pasted Instead of the Transcription
 
@@ -473,15 +439,15 @@ env -u HANDY_NO_GTK_LAYER_SHELL GDK_BACKEND=wayland handy
 If this works, apply `GDK_BACKEND=wayland` only to Handy's launcher.
 
 The AppImage forces `GDK_BACKEND=x11` in its launch script, after your environment, so
-`GDK_BACKEND=wayland ./Handy.AppImage` has no effect. Use `HANDY_GDK_BACKEND` instead; Handy copies it
+`GDK_BACKEND=wayland ./SirSay.AppImage` has no effect. Use `HANDY_GDK_BACKEND` instead; Handy copies it
 into `GDK_BACKEND` before GTK starts:
 
 ```bash
-HANDY_GDK_BACKEND=wayland ./Handy_x.y.z_amd64.AppImage
+HANDY_GDK_BACKEND=wayland ./SirSay_x.y.z_amd64.AppImage
 ```
 
 For a launcher, put the variable in the `.desktop` entry, for example
-`Exec=env HANDY_GDK_BACKEND=wayland /path/to/Handy_x.y.z_amd64.AppImage`.
+`Exec=env HANDY_GDK_BACKEND=wayland /path/to/SirSay_x.y.z_amd64.AppImage`.
 
 Try native Wayland if the AppImage shows a frozen Language dropdown, a black window after closing
 to the tray and relaunching ([#1729](https://github.com/cjpais/Handy/issues/1729)), or exits with
@@ -497,7 +463,7 @@ To opt out for GPU selection or debugging tools, fully quit Handy (including the
 
 ```powershell
 $env:HANDY_KEEP_VULKAN_IMPLICIT_LAYERS = "1"
-& "$env:ProgramFiles\Handy\handy.exe"
+& "$env:ProgramFiles\SirSay\handy.exe"
 ```
 
 Adjust the executable path if needed. This override only applies to apps launched from that PowerShell session, not the Start menu. Handy also preserves any existing `VK_LOADER_LAYERS_DISABLE` value.
@@ -512,21 +478,19 @@ Adjust the executable path if needed. This override only applies to apps launche
 
 The goal is to create both a useful tool and a foundation for others to build upon—a well-patterned, simple codebase that serves the community.
 
-## Related Projects
+</details>
 
-- **[Handy CLI](https://github.com/cjpais/handy-cli)** - The original Python command-line version
-- **[handy.computer](https://handy.computer)** - Project website with demos and documentation
+## Credits and license
 
-## License
+[Handy](https://github.com/cjpais/Handy) was created by [CJ Pais](https://github.com/cjpais) and its contributors. Please support the original project. SirSay Desktop keeps Handy's [MIT license](LICENSE).
 
-MIT License - see [LICENSE](LICENSE) file for details.
-
-Handy is open-source software, but the Handy name, logo, icon, and brand assets are not open-source. Unofficial forks, rewrites, and redistributions must use their own branding and must not imply endorsement or affiliation.
-
-## Acknowledgments
+<details>
+<summary><b>Acknowledgments</b></summary>
 
 - **Whisper** by OpenAI for the speech recognition model
 - **ggml** for an amazing cross-platform tensor library
 - **Silero** for great lightweight VAD
 - **Tauri** team for the excellent Rust-based app framework
 - **Community contributors** helping make Handy better
+
+</details>
