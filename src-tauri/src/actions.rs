@@ -577,6 +577,16 @@ pub(crate) struct ProcessedTranscription {
     pub post_process_failed: bool,
 }
 
+/// History is copied from (its tab and the tray), so what it keeps follows the
+/// dash setting too.
+pub(crate) fn history_text(settings: &AppSettings, transcription: String) -> String {
+    if settings.allow_em_dashes {
+        transcription
+    } else {
+        remove_em_dashes(&transcription)
+    }
+}
+
 pub(crate) async fn process_transcription_output(
     app: &AppHandle,
     transcription: &str,
@@ -1014,7 +1024,7 @@ impl ShortcutAction for TranscribeAction {
                             if wav_saved {
                                 if let Err(err) = hm.save_entry(
                                     file_name,
-                                    transcription,
+                                    history_text(&get_settings(&ah), transcription),
                                     post_process,
                                     processed.post_processed_text.clone(),
                                     processed.post_process_prompt.clone(),
@@ -1398,10 +1408,15 @@ mod tests {
             tauri::async_runtime::block_on(clean_up(settings, text, false, false)).final_text
         };
         assert_eq!(run(&settings), "It works, mostly.");
+        assert_eq!(
+            super::history_text(&settings, text.into()),
+            "It works, mostly."
+        );
         assert!(super::with_dash_rule("Clean".into(), false).starts_with("Never write em dashes"));
 
         settings.allow_em_dashes = true;
         assert_eq!(run(&settings), text);
+        assert_eq!(super::history_text(&settings, text.into()), text);
         assert_eq!(super::with_dash_rule("Clean".into(), true), "Clean");
     }
 

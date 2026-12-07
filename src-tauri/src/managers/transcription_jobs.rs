@@ -16,13 +16,14 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
-use crate::actions::process_transcription_output;
+use crate::actions::{history_text, process_transcription_output};
 use crate::audio_toolkit::{decode_audio_file, read_wav_samples, save_wav_file};
 use crate::managers::history::{HistoryEntry, HistoryManager};
 use crate::managers::transcription::{
     panic_payload_message, ChunkControl, Transcription, TranscriptionManager,
 };
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
+use crate::settings::get_settings;
 
 /// How often a waiting chunk checks whether dictation has finished.
 const DICTATION_POLL: Duration = Duration::from_millis(200);
@@ -343,7 +344,7 @@ impl TranscriptionJobManager {
         let post_process_failed = processed.post_process_failed;
         hm.update_transcription(
             entry.id,
-            text,
+            history_text(&get_settings(&self.app), text),
             processed.post_processed_text,
             processed.post_process_prompt,
             language,
