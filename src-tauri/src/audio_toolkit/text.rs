@@ -316,95 +316,169 @@ fn gated_filler_words_for_language(lang: &str) -> &'static [&'static str] {
     let base_lang = lang.split(&['-', '_'][..]).next().unwrap_or(lang);
 
     match base_lang {
-        "en" => &["um", "ah", "eh"],
         "de" => &["äh", "ähm"],
         "fr" => &["euh"],
         _ => &[],
     }
 }
 
+/// The only sounds removed from English, shared with SirSay Android
+/// (its docs/cleanup-rules.md). Anything else can carry meaning, so the
+/// cleanup model judges it in context.
+const ENGLISH_FILLER_WORDS: &[&str] = &["um", "uh", "erm", "ah", "er"];
+
+/// Words SirSay's own name is misheard as. An exact list, not fuzzy matching.
+static NAME_MISHEARINGS: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)\b(?:circe|cersei)\b").unwrap());
+
+pub fn apply_name_corrections(text: &str) -> String {
+    NAME_MISHEARINGS.replace_all(text, "SirSay").into_owned()
+}
+
+fn is_english(language: &OutputLanguageEvidence) -> bool {
+    language
+        .language()
+        .is_some_and(|lang| lang.split(&['-', '_'][..]).next() == Some("en"))
+}
+
+static SPACE_BEFORE_PUNCTUATION: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"\s+([.,!?;:])(\s|$)").unwrap());
+
 static MULTI_SPACE_PATTERN: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s{2,}").unwrap());
 
-/// Collapses repeated words (3+ repetitions) to a single instance.
-/// E.g., "wh wh wh wh" -> "wh", "I I I I" -> "I"
-fn collapse_stutters(text: &str) -> String {
+/// Keeps one instance of a word said `min_repeats` or more times in a row.
+/// Two repeats are a stutter in English; elsewhere doubles are often grammar
+/// ("nous nous"), so other languages need three.
+fn collapse_stutters(text: &str, min_repeats: usize) -> String {
     let words: Vec<&str> = text.split_whitespace().collect();
     if words.is_empty() {
         return text.to_string();
     }
+    let doubles = min_repeats <= 2;
+    let is_word_char = |c: char| {
+        if doubles {
+            c.is_alphanumeric() || c == '\''
+        } else {
+            c.is_alphabetic()
+        }
+    };
 
-    let mut result: Vec<&str> = Vec::new();
+    let mut result: Vec<String> = Vec::new();
     let mut i = 0;
 
     while i < words.len() {
         let word = words[i];
-        let word_lower = word.to_lowercase();
-
-        if word_lower.chars().all(|c| c.is_alphabetic()) {
-            // Count consecutive repetitions (case-insensitive)
-            let mut count = 1;
-            while i + count < words.len() && words[i + count].to_lowercase() == word_lower {
-                count += 1;
+        // Repeated digits are part of a number ("4 4 2 1"), not a stutter.
+        if word.chars().all(is_word_char) && !word.chars().all(char::is_numeric) {
+            let lower = word.to_lowercase();
+            let mut end = i + 1;
+            // Punctuation after the last repeat ("this this.") ends the run.
+            let mut tail = "";
+            while end < words.len() && tail.is_empty() {
+                let core = words[end].trim_end_matches(['.', ',', '!', '?', ';', ':']);
+                if core.to_lowercase() != lower || (!doubles && core != words[end]) {
+                    break;
+                }
+                tail = &words[end][core.len()..];
+                end += 1;
             }
-
-            // If 3+ repetitions, collapse to single instance
-            if count >= 3 {
-                result.push(word);
-                i += count;
-            } else {
-                result.push(word);
-                i += 1;
+            if end - i >= min_repeats {
+                result.push(format!("{word}{tail}"));
+                i = end;
+                continue;
             }
-        } else {
-            result.push(word);
-            i += 1;
         }
+        result.push(word.to_string());
+        i += 1;
     }
 
     result.join(" ")
 }
 
-/// Whether a word appended to `kept` would open a sentence: nothing but
-/// whitespace so far, or the last visible character ends a sentence.
-fn opens_sentence(kept: &str) -> bool {
-    kept.trim_end()
-        .chars()
-        .next_back()
-        .is_none_or(|c| matches!(c, '.' | '!' | '?' | '…'))
+// Fillers are marked before they are cut, so only punctuation touching a mark
+// is rewritten and "e.g., adb" stays as dictated. Same method as SirSay Android.
+const MARK: char = '\u{1}';
+const CAPITALIZE: char = '\u{3}';
+
+static MARKED_PATTERN: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"([,;:.!?]*)\s*\x01\x03?(?:[\s,]*\x01\x03?)*([,;:.!?]*)").unwrap());
+static CAPITALIZE_PATTERN: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?:\x03\s*)+(\p{L})(\p{Lu})?").unwrap());
+
+/// Replaces each filler with a mark. A hyphen joins a word here, so "uh-huh"
+/// is kept, as is "ER" (the emergency room).
+fn mark_fillers(text: &str, pattern: &Regex) -> String {
+    let joins = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
+    pattern
+        .replace_all(text, |found: &regex::Captures| {
+            let filler = found.get(0).unwrap();
+            let word = filler.as_str();
+            if text[..filler.start()]
+                .chars()
+                .next_back()
+                .is_some_and(joins)
+                || text[filler.end()..].chars().next().is_some_and(joins)
+                || word == "ER"
+            {
+                word.to_string()
+            } else if word.starts_with(char::is_uppercase) {
+                format!("{MARK}{CAPITALIZE}")
+            } else {
+                MARK.to_string()
+            }
+        })
+        .into_owned()
 }
 
-/// Appends `segment` to `kept`. While `capital_owed` is set, the first
-/// alphanumeric character of `segment` is uppercased and the debt is settled.
-fn push_restoring_capital(kept: &mut String, segment: &str, capital_owed: &mut bool) {
-    if *capital_owed {
-        if let Some((index, first)) = segment.char_indices().find(|(_, c)| c.is_alphanumeric()) {
-            *capital_owed = false;
-            kept.push_str(&segment[..index]);
-            kept.extend(first.to_uppercase());
-            kept.push_str(&segment[index + first.len_utf8()..]);
-            return;
+/// Removes the marks with the punctuation that belonged to them. A capitalized
+/// filler that opened a sentence hands its capital to the next word.
+fn remove_marks(marked: &str) -> String {
+    let mut out = String::with_capacity(marked.len());
+    let mut copied = 0;
+    for found in MARKED_PATTERN.captures_iter(marked) {
+        let whole = found.get(0).unwrap();
+        out.push_str(&marked[copied..whole.start()]);
+        copied = whole.end();
+        let (before, after) = (&found[1], &found[2]);
+        // An earlier filler may have taken this one's sentence end.
+        let previous = out
+            .chars()
+            .rev()
+            .find(|&c| !c.is_whitespace() && c != CAPITALIZE);
+        let at_start = before.is_empty() && previous.is_none();
+        let starts_sentence = at_start
+            || before
+                .chars()
+                .next_back()
+                .or(previous)
+                .is_some_and(|c| matches!(c, '.' | '!' | '?' | '…'));
+
+        if !at_start {
+            if starts_sentence {
+                out.push_str(before);
+                out.push(' ');
+            } else if before.is_empty() {
+                out.push_str(if after.is_empty() { " " } else { after });
+            } else if after.contains(['.', '!', '?']) {
+                out.push_str(&before[..before.len() - 1]);
+                out.push_str(after);
+            } else {
+                out.push_str(before);
+            }
+        }
+        if starts_sentence && whole.as_str().contains(CAPITALIZE) {
+            out.push(CAPITALIZE);
         }
     }
-    kept.push_str(segment);
-}
+    out.push_str(&marked[copied..]);
 
-/// Deletes every match of one filler pattern. A capitalized filler that opened
-/// a sentence hands its capital to the word that takes its place, so
-/// "Um, so I think" becomes "So I think" rather than "so I think".
-fn remove_filler_matches(text: &str, pattern: &Regex) -> String {
-    let mut kept = String::with_capacity(text.len());
-    let mut resume = 0;
-    let mut capital_owed = false;
-
-    for filler in pattern.find_iter(text) {
-        push_restoring_capital(&mut kept, &text[resume..filler.start()], &mut capital_owed);
-        let capitalized = filler.as_str().starts_with(char::is_uppercase);
-        capital_owed |= capitalized && opens_sentence(&kept);
-        resume = filler.end();
-    }
-    push_restoring_capital(&mut kept, &text[resume..], &mut capital_owed);
-
-    kept
+    // "iPhone" keeps its casing; flags with no word to raise are dropped.
+    CAPITALIZE_PATTERN
+        .replace_all(&out, |found: &regex::Captures| match found.get(2) {
+            Some(second) => format!("{}{}", &found[1], second.as_str()),
+            None => found[1].to_uppercase(),
+        })
+        .replace(CAPITALIZE, "")
 }
 
 /// Removes filler words from transcription output when enabled.
@@ -436,12 +510,9 @@ pub fn remove_filler_words(
         return text.to_string();
     }
 
-    // Build filler patterns from custom list or the built-in tiers
-    let patterns: Vec<Regex> = match custom_filler_words {
-        Some(words) => words
-            .iter()
-            .filter_map(|word| Regex::new(&format!(r"(?i)\b{}\b[,.]?", regex::escape(word))).ok())
-            .collect(),
+    let words: Vec<&str> = match custom_filler_words {
+        Some(words) => words.iter().map(String::as_str).collect(),
+        None if is_english(language) => ENGLISH_FILLER_WORDS.to_vec(),
         None => UNIVERSAL_FILLER_WORDS
             .iter()
             .chain(
@@ -450,30 +521,53 @@ pub fn remove_filler_words(
                     .map(gated_filler_words_for_language)
                     .unwrap_or_default(),
             )
-            .map(|word| Regex::new(&format!(r"(?i)\b{}\b[,.]?", regex::escape(word))).unwrap())
+            .copied()
             .collect(),
     };
 
-    // Remove filler words
-    let mut filtered = text.to_string();
-    for pattern in &patterns {
-        filtered = remove_filler_matches(&filtered, pattern);
+    let mut marked = text.to_string();
+    for word in words.iter().filter(|word| !word.is_empty()) {
+        if let Ok(pattern) = Regex::new(&format!(r"(?i){}", regex::escape(word))) {
+            marked = mark_fillers(&marked, &pattern);
+        }
+    }
+    if !marked.contains(MARK) {
+        return text.to_string();
     }
 
-    filtered
+    let filtered = remove_marks(&marked);
+    // A message made only of fillers ("Um.") is an answer, not noise.
+    if filtered.chars().any(char::is_alphanumeric) {
+        filtered
+    } else {
+        text.to_string()
+    }
 }
 
-/// Applies non-filler transcription cleanup.
-///
-/// Kept separate from [`remove_filler_words`] so disabling filler deletion
-/// does not also disable the existing repeated-word and whitespace cleanup.
-pub fn normalize_transcription_output(text: &str) -> String {
-    let mut normalized = collapse_stutters(text);
+/// Cleans up whitespace, and with the filler filter on also stutters.
+pub fn normalize_transcription_output(
+    text: &str,
+    language: &OutputLanguageEvidence,
+    filter_enabled: bool,
+) -> String {
+    let english = is_english(language);
+    let mut normalized = if filter_enabled {
+        collapse_stutters(text, if english { 2 } else { 3 })
+    } else {
+        text.to_string()
+    };
 
     // Clean up multiple spaces to single space
     normalized = MULTI_SPACE_PATTERN
         .replace_all(&normalized, " ")
         .to_string();
+
+    // French writes a space before "?" and "!", so this is English only.
+    if filter_enabled && english {
+        normalized = SPACE_BEFORE_PUNCTUATION
+            .replace_all(&normalized, "$1$2")
+            .to_string();
+    }
 
     // Trim leading/trailing whitespace
     normalized.trim().to_string()
@@ -493,7 +587,7 @@ mod tests {
     ) -> String {
         let language = OutputLanguageEvidence::UserSelected(language.to_string());
         let filtered = remove_filler_words(text, &language, custom_filler_words, true);
-        normalize_transcription_output(&filtered)
+        normalize_transcription_output(&filtered, &language, true)
     }
 
     #[test]
@@ -543,21 +637,21 @@ mod tests {
 
     #[test]
     fn test_filter_filler_words() {
-        let text = "So uhm I was thinking uh about this";
+        let text = "So um I was thinking uh about this";
         let result = filter_transcription_output(text, "en", &None);
         assert_eq!(result, "So I was thinking about this");
     }
 
     #[test]
     fn test_filter_filler_words_case_insensitive() {
-        let text = "UHM this is UH a test";
+        let text = "UM this is UH a test";
         let result = filter_transcription_output(text, "en", &None);
         assert_eq!(result, "This is a test");
     }
 
     #[test]
     fn test_filter_filler_words_with_punctuation() {
-        let text = "Well, uhm, I think, uh. that's right";
+        let text = "Well, um, I think, uh, that's right";
         let result = filter_transcription_output(text, "en", &None);
         assert_eq!(result, "Well, I think, that's right");
     }
@@ -578,7 +672,7 @@ mod tests {
 
     #[test]
     fn test_filter_combined() {
-        let text = "  Uhm, so I was, uh, thinking about this  ";
+        let text = "  Um, so I was, uh, thinking about this  ";
         let result = filter_transcription_output(text, "en", &None);
         assert_eq!(result, "So I was, thinking about this");
     }
@@ -632,10 +726,11 @@ mod tests {
     }
 
     #[test]
-    fn test_filter_stutter_preserves_two_repetitions() {
-        let text = "no no is fine";
-        let result = filter_transcription_output(text, "en", &None);
-        assert_eq!(result, "no no is fine");
+    fn test_filter_stutter_two_repetitions_only_in_english() {
+        let result = filter_transcription_output("no no is fine", "en", &None);
+        assert_eq!(result, "no is fine");
+        let result = filter_transcription_output("nous nous voyons", "fr", &None);
+        assert_eq!(result, "nous nous voyons");
     }
 
     #[test]
@@ -709,7 +804,7 @@ mod tests {
             true,
         );
         assert_eq!(
-            normalize_transcription_output(&filtered),
+            normalize_transcription_output(&filtered, &OutputLanguageEvidence::Unknown, true),
             "bueno creo que um ha llegado"
         );
 
@@ -720,7 +815,7 @@ mod tests {
             true,
         );
         assert_eq!(
-            normalize_transcription_output(&cyrillic),
+            normalize_transcription_output(&cyrillic, &OutputLanguageEvidence::Unknown, true),
             "я думаю это работает"
         );
     }
@@ -730,7 +825,10 @@ mod tests {
         let text = "äh ich glaube ähm das passt";
 
         let unknown = remove_filler_words(text, &OutputLanguageEvidence::Unknown, &None, true);
-        assert_eq!(normalize_transcription_output(&unknown), text);
+        assert_eq!(
+            normalize_transcription_output(&unknown, &OutputLanguageEvidence::Unknown, true),
+            text
+        );
 
         let result = filter_transcription_output(text, "de", &None);
         assert_eq!(result, "ich glaube das passt");
@@ -752,7 +850,10 @@ mod tests {
             &None,
             true,
         );
-        assert_eq!(normalize_transcription_output(&model), "I think this works");
+        assert_eq!(
+            normalize_transcription_output(&model, &OutputLanguageEvidence::Unknown, true),
+            "I think this works"
+        );
 
         let text = remove_filler_words(
             "euh je pense que ça marche",
@@ -761,7 +862,7 @@ mod tests {
             true,
         );
         assert_eq!(
-            normalize_transcription_output(&text),
+            normalize_transcription_output(&text, &OutputLanguageEvidence::Unknown, true),
             "je pense que ça marche"
         );
     }
@@ -783,7 +884,8 @@ mod tests {
         let text = "customword should be removed but um should remain";
 
         let filtered = remove_filler_words(text, &OutputLanguageEvidence::Unknown, &custom, true);
-        let result = normalize_transcription_output(&filtered);
+        let result =
+            normalize_transcription_output(&filtered, &OutputLanguageEvidence::Unknown, true);
 
         assert_eq!(result, "should be removed but um should remain");
     }
@@ -883,5 +985,29 @@ mod tests {
         let custom_words = vec!["你号".to_string()];
         let result = apply_custom_words(text, &custom_words, 1.0);
         assert_eq!(result, text);
+    }
+
+    #[test]
+    fn test_repeated_digits_are_kept() {
+        let text = "the code is 4 4 2 1";
+        assert_eq!(filter_transcription_output(text, "en", &None), text);
+    }
+
+    #[test]
+    fn test_english_keeps_other_sounds() {
+        let text = "Hmm, uhm, eh, mmm.";
+        assert_eq!(filter_transcription_output(text, "en", &None), text);
+    }
+
+    #[test]
+    fn test_space_before_lone_punctuation_is_removed() {
+        assert_eq!(
+            filter_transcription_output("Hello .", "en", &None),
+            "Hello."
+        );
+        assert_eq!(
+            filter_transcription_output("Bonjour !", "fr", &None),
+            "Bonjour !"
+        );
     }
 }

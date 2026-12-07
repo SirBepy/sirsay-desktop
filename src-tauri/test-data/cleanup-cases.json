@@ -1,0 +1,43 @@
+{
+  "cases": [
+    { "id": "filler-inline", "check": "text", "input": "I um think this is uh great", "expected": "I think this is great" },
+    { "id": "filler-erm-ah-er", "check": "text", "input": "We erm need ah two er chairs", "expected": "We need two chairs" },
+    { "id": "filler-leading", "check": "text", "input": "Um, hello there.", "expected": "Hello there." },
+    { "id": "filler-two-leading", "check": "text", "input": "Um, uh, hello.", "expected": "Hello." },
+    { "id": "filler-own-sentence", "check": "text", "input": "Hello. Um. Bye.", "expected": "Hello. Bye." },
+    { "id": "filler-after-sentence", "check": "text", "input": "Done. Um, next one.", "expected": "Done. Next one." },
+    { "id": "filler-before-end", "check": "text", "input": "I think, um.", "expected": "I think." },
+    { "id": "filler-only", "check": "text", "input": "Um.", "expected": "Um." },
+    { "id": "filler-keeps-casing", "check": "text", "input": "Um, iPhone died", "expected": "iPhone died" },
+    { "id": "keeps-like", "check": "text", "input": "I like it", "expected": "I like it" },
+    { "id": "keeps-meaningful-words", "check": "text", "input": "So well, that is actually right", "expected": "So well, that is actually right" },
+    { "id": "stutter", "check": "text", "input": "I I think this this works", "expected": "I think this works" },
+    { "id": "stutter-triple", "check": "text", "input": "I I I think so", "expected": "I think so" },
+    { "id": "keeps-hyphenated", "check": "text", "input": "Uh-huh, that works", "expected": "Uh-huh, that works" },
+    { "id": "keeps-emergency-room", "check": "text", "input": "He is in the ER", "expected": "He is in the ER" },
+    { "id": "punctuation-untouched", "check": "text", "input": "Use a tool, e.g., adb", "expected": "Use a tool, e.g., adb" },
+
+    { "id": "word-circe", "check": "text", "input": "Circe is running.", "expected": "SirSay is running." },
+    { "id": "word-cersei", "check": "text", "input": "Open cersei's settings", "expected": "Open SirSay's settings" },
+    { "id": "word-after-filler", "check": "text", "input": "Um, circe works", "expected": "SirSay works" },
+    { "id": "word-not-inside-words", "check": "text", "input": "Draw two circles", "expected": "Draw two circles" },
+
+    { "id": "short-question", "check": "skip", "input": "Hello, how are you?", "expected": true },
+    { "id": "short-statement", "check": "skip", "input": "Sounds good, see you tomorrow.", "expected": true },
+    { "id": "short-custom-word", "check": "skip", "input": "Circe is running.", "expected": true },
+    { "id": "short-with-filler", "check": "skip", "input": "Um, see you tomorrow.", "expected": false },
+    { "id": "short-with-correction", "check": "skip", "input": "At 4. No, 5.", "expected": false },
+    { "id": "short-with-stutter", "check": "skip", "input": "The the meeting moved.", "expected": false },
+    { "id": "short-with-list", "check": "skip", "input": "To-do: laundry, dishes.", "expected": false },
+    { "id": "long-clean", "check": "skip", "input": "I wonder if this is going to work fine today.", "expected": false },
+
+    { "id": "list-announced", "check": "model", "input": "Shopping list, milk, eggs, bread.", "expected": "Shopping list:\n- Milk\n- Eggs\n- Bread" },
+    { "id": "list-numbered", "check": "model", "input": "First buy milk, second call mom, third book the flight.", "expected": "1. Buy milk\n2. Call Mom\n3. Book the flight" },
+    { "id": "list-not-announced", "check": "model", "input": "I packed my laptop, a charger and two shirts.", "expected": "I packed my laptop, a charger and two shirts." },
+    { "id": "correction-time", "check": "model", "input": "I'll be there at 4, no, 5, actually no, 4:30.", "expected": "I'll be there at 4:30." },
+    { "id": "correction-day", "check": "model", "input": "Let's meet Tuesday, sorry, Wednesday.", "expected": "Let's meet Wednesday." },
+    { "id": "filler-like", "check": "model", "input": "It was, like, really cold.", "expected": "It was really cold." },
+    { "id": "meaningful-like", "check": "model", "input": "I like it.", "expected": "I like it." },
+    { "id": "question-not-answered", "check": "model", "input": "Um, can you not hear me?", "expected": "Can you not hear me?" }
+  ]
+}

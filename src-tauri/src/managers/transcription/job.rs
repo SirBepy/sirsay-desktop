@@ -7,7 +7,7 @@ use std::time::Instant;
 use transcribe_cpp::Transcript;
 
 use super::{
-    agreed_language, engine_error, post_process_transcription_text, real_time_factor, BatchContext,
+    agreed_language, clean_transcription_text, engine_error, real_time_factor, BatchContext,
     Transcription, TranscriptionManager,
 };
 use crate::audio_toolkit::chunking::Chunker;
@@ -45,6 +45,7 @@ impl TranscriptionManager {
         if total == 0 {
             return Ok(Some(Transcription {
                 text: String::new(),
+                filtered: false,
                 language: None,
             }));
         }
@@ -106,17 +107,20 @@ impl TranscriptionManager {
 
         debug!("Transcribed {} chunks in the background", transcripts.len());
         let language = setup.spoken_language(agreed_language(&transcripts).as_deref());
+        let mut filtered = false;
         let paragraphs: Vec<String> = transcripts
             .into_iter()
             .map(|t| {
                 let output_language = setup.output_language(&settings, t.language);
-                post_process_transcription_text(
+                let cleaned = clean_transcription_text(
                     t.text,
                     &settings,
                     setup.custom_words_prompted(),
                     &output_language,
                     &setup.languages,
-                )
+                );
+                filtered |= cleaned.filtered;
+                cleaned.text
             })
             .filter(|p| !p.trim().is_empty())
             .collect();
@@ -132,6 +136,7 @@ impl TranscriptionManager {
         );
         Ok(Some(Transcription {
             text: paragraphs.join("\n\n"),
+            filtered,
             language: Some(language),
         }))
     }

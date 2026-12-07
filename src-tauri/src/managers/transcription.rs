@@ -1,7 +1,7 @@
 use crate::audio_toolkit::chunking;
 use crate::audio_toolkit::{
-    apply_custom_words, detect_output_language, normalize_transcription_output,
-    remove_filler_words, OutputLanguageEvidence,
+    apply_custom_words, apply_name_corrections, detect_output_language,
+    normalize_transcription_output, remove_filler_words, OutputLanguageEvidence,
 };
 use crate::chinese_script::{chinese_variety_for_text, convert_chinese_script};
 use crate::engine_supervisor::{
@@ -1012,6 +1012,7 @@ impl TranscriptionManager {
             self.maybe_unload_immediately("empty audio");
             return Ok(Transcription {
                 text: String::new(),
+                filtered: false,
                 language: None,
             });
         }
@@ -1024,7 +1025,10 @@ impl TranscriptionManager {
         let language = outcome
             .setup
             .spoken_language(outcome.model_detected_language.as_deref());
-        let final_result = finish_text(outcome, &settings);
+        let CleanedText {
+            text: final_result,
+            filtered,
+        } = finish_text(outcome, &settings);
 
         let translation_note = if settings.translate_to_english {
             " (translated)"
@@ -1055,6 +1059,7 @@ impl TranscriptionManager {
 
         Ok(Transcription {
             text: final_result,
+            filtered,
             language: Some(language),
         })
     }
@@ -1244,6 +1249,9 @@ struct BatchContext {
 /// A finished transcription.
 pub struct Transcription {
     pub text: String,
+    /// The filler and stutter filter changed something, so the cleanup model
+    /// is needed even for a short message.
+    pub filtered: bool,
     /// The language it ran in and how that was chosen; `None` when there was
     /// no audio to run.
     pub language: Option<LanguageDecision>,
@@ -1260,7 +1268,7 @@ struct RunOutcome {
 
 /// One transcription's final text: its output language resolved, then
 /// post-processed.
-fn finish_text(outcome: RunOutcome, settings: &AppSettings) -> String {
+fn finish_text(outcome: RunOutcome, settings: &AppSettings) -> CleanedText {
     let RunOutcome {
         setup,
         text,
@@ -1269,7 +1277,7 @@ fn finish_text(outcome: RunOutcome, settings: &AppSettings) -> String {
     let output_language = setup.output_language(settings, model_detected_language);
     debug!("Output language evidence: {:?}", output_language);
     // Skip fuzzy correction if the model already got the custom words.
-    post_process_transcription_text(
+    clean_transcription_text(
         text,
         settings,
         setup.custom_words_prompted(),
@@ -1686,6 +1694,12 @@ fn transcribe_cpp_run_plan(
     }
 }
 
+struct CleanedText {
+    text: String,
+    filtered: bool,
+}
+
+#[cfg(test)]
 fn post_process_transcription_text(
     raw: String,
     settings: &AppSettings,
@@ -1693,7 +1707,45 @@ fn post_process_transcription_text(
     output_language: &OutputLanguageEvidence,
     supported_languages: &[String],
 ) -> String {
-    fail_open_text_transform(raw, |raw| {
+    clean_transcription_text(
+        raw,
+        settings,
+        custom_words_already_prompted,
+        output_language,
+        supported_languages,
+    )
+    .text
+}
+
+/// The language the filler and stutter filter works in. Short dictations often
+/// leave the language unknown; someone who speaks English then gets the English
+/// filter, unless they also speak a language where "um" or "er" is a word.
+fn filler_language(
+    output_language: &OutputLanguageEvidence,
+    spoken_languages: &[String],
+) -> OutputLanguageEvidence {
+    let speaks = |code: &str| spoken_languages.iter().any(|l| l == code);
+    if *output_language == OutputLanguageEvidence::Unknown
+        && speaks("en")
+        && !["pt", "de", "nl", "da", "no", "nb", "nn"]
+            .into_iter()
+            .any(speaks)
+    {
+        OutputLanguageEvidence::UserSelected("en".to_string())
+    } else {
+        output_language.clone()
+    }
+}
+
+fn clean_transcription_text(
+    raw: String,
+    settings: &AppSettings,
+    custom_words_already_prompted: bool,
+    output_language: &OutputLanguageEvidence,
+    supported_languages: &[String],
+) -> CleanedText {
+    let mut filtered = false;
+    let text = fail_open_text_transform(raw, |raw| {
         // Last-resort language evidence: confidence-gated detection from the
         // transcribed text itself, constrained to the model's languages. Only
         // consulted when it can change the outcome (built-in gated fillers).
@@ -1731,21 +1783,30 @@ fn post_process_transcription_text(
             raw
         };
 
+        let corrected = apply_name_corrections(&corrected);
+        let filler_language = filler_language(&output_language, &settings.spoken_languages);
+
         let without_fillers = remove_filler_words(
             &corrected,
-            &output_language,
+            &filler_language,
             &settings.custom_filler_words,
             settings.filler_word_removal_enabled,
         );
 
-        let text = normalize_transcription_output(&without_fillers);
+        let text = normalize_transcription_output(
+            &without_fillers,
+            &filler_language,
+            settings.filler_word_removal_enabled,
+        );
+        filtered = !text.split_whitespace().eq(corrected.split_whitespace());
         // Short, wordless clips often come back as just "." or "?".
         if text.chars().any(char::is_alphanumeric) {
             text
         } else {
             String::new()
         }
-    })
+    });
+    CleanedText { text, filtered }
 }
 
 /// Converts live-preview text into the configured Chinese script as it
@@ -2051,6 +2112,46 @@ mod tests {
             );
         }
         assert_eq!(available_transcribe_accelerators(true), ["cpu"]);
+    }
+
+    /// Runs a copy of SirSay Android's docs/cleanup-cases.json.
+    #[test]
+    fn shared_cleanup_cases() {
+        let file: serde_json::Value =
+            serde_json::from_str(include_str!("../../test-data/cleanup-cases.json")).unwrap();
+        let cases = file["cases"].as_array().unwrap();
+        assert!(!cases.is_empty());
+        let settings = AppSettings {
+            spoken_languages: languages(&["en", "hr"]),
+            ..Default::default()
+        };
+
+        for case in cases {
+            let id = case["id"].as_str().unwrap();
+            let input = case["input"].as_str().unwrap();
+            // Short dictations often arrive with no detected language.
+            for evidence in [
+                OutputLanguageEvidence::UserSelected("en".to_string()),
+                OutputLanguageEvidence::Unknown,
+            ] {
+                let cleaned =
+                    clean_transcription_text(input.to_string(), &settings, false, &evidence, &[]);
+                let skips = !cleaned.filtered && crate::actions::can_skip_cleanup(&cleaned.text);
+                match case["check"].as_str().unwrap() {
+                    "text" => assert_eq!(cleaned.text, case["expected"], "{id}"),
+                    "skip" => assert_eq!(skips, case["expected"], "{id}"),
+                    "model" => {
+                        let target = case["expected"].as_str().unwrap();
+                        assert!(!skips, "{id}");
+                        assert!(
+                            !crate::actions::looks_like_answer(&cleaned.text, target),
+                            "{id}"
+                        );
+                    }
+                    other => panic!("{id}: unknown check {other}"),
+                }
+            }
+        }
     }
 
     #[test]

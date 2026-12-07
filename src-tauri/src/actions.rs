@@ -18,9 +18,10 @@ use crate::utils::{
 use crate::TranscriptionCoordinator;
 use log::{debug, error, warn};
 use once_cell::sync::Lazy;
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -103,7 +104,7 @@ const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
 /// Deadline for the whole post-processing step, retries included. The HTTP
 /// client only bounds connecting, so an endpoint that accepts the request and
 /// never answers would otherwise hold the dictation until a proxy gives up.
-const POST_PROCESS_TIMEOUT: Duration = Duration::from_secs(60);
+const POST_PROCESS_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Bumped per recording session, so a late paste from an earlier session
 /// doesn't reset the tray or hide the overlay of a newer one.
@@ -181,6 +182,94 @@ fn non_blank_post_processed_text(text: String) -> Option<String> {
     } else {
         Some(text)
     }
+}
+
+/// Longest message that can go out without the cleanup model.
+const SKIP_MAX_WORDS: usize = 8;
+
+/// Words that mean there is something to clean: fillers, self-corrections and
+/// lists. Shared with SirSay Android (its docs/cleanup-rules.md).
+const NEEDS_CLEANUP: &[&str] = &[
+    "um",
+    "uh",
+    "erm",
+    "ah",
+    "er",
+    "like",
+    "know",
+    "mean",
+    "no",
+    "actually",
+    "wait",
+    "sorry",
+    "scratch",
+    "rather",
+    "instead",
+    "first",
+    "firstly",
+    "second",
+    "third",
+    "list",
+    "lists",
+    "number",
+    "following",
+    "todo",
+    "todos",
+    "items",
+    "ovaj",
+    "zapravo",
+    "mislim",
+    "ne",
+    "prvo",
+    "drugo",
+];
+
+static WORD_PATTERN: Lazy<Regex> = Lazy::new(|| Regex::new(r"[\p{L}\p{N}']+").unwrap());
+
+fn lowercase_words(text: &str) -> Vec<String> {
+    let lower = text.to_lowercase();
+    WORD_PATTERN
+        .find_iter(&lower)
+        .map(|word| word.as_str().to_string())
+        .collect()
+}
+
+fn has_cjk(text: &str) -> bool {
+    text.chars().any(|c| ('\u{2E80}'..='\u{D7FF}').contains(&c))
+}
+
+/// A short message with no filler, self-correction, list or stutter has nothing
+/// for the model to change.
+pub(crate) fn can_skip_cleanup(text: &str) -> bool {
+    // CJK is written without spaces, so its words can't be counted this way.
+    if has_cjk(text) {
+        return false;
+    }
+    let words = lowercase_words(text);
+    words.len() <= SKIP_MAX_WORDS
+        && !words.iter().any(|w| NEEDS_CLEANUP.contains(&w.as_str()))
+        && !words
+            .windows(2)
+            .any(|pair| pair[0] == pair[1] || (pair[0] == "to" && pair[1] == "do"))
+}
+
+/// The model replied to the transcript instead of cleaning it: far longer than
+/// the input, or sharing almost no words with it.
+pub(crate) fn looks_like_answer(input: &str, reply: &str) -> bool {
+    if reply.chars().count() > input.chars().count() * 2 + 40 {
+        return true;
+    }
+    // Punctuation splits a CJK run into words the input does not have.
+    if has_cjk(input) {
+        return false;
+    }
+    let input: HashSet<String> = lowercase_words(input).into_iter().collect();
+    let reply = lowercase_words(reply);
+    if input.is_empty() || reply.is_empty() {
+        return false;
+    }
+    let shared = reply.iter().filter(|w| input.contains(*w)).count();
+    shared * 2 < input.len().min(reply.len())
 }
 
 async fn complete_unless_cancelled<F, C>(operation: F, is_cancelled: C) -> Option<F::Output>
@@ -476,24 +565,41 @@ pub(crate) struct ProcessedTranscription {
 pub(crate) async fn process_transcription_output(
     app: &AppHandle,
     transcription: &str,
+    filtered: bool,
     post_process: bool,
 ) -> ProcessedTranscription {
-    let settings = get_settings(app);
+    clean_up(&get_settings(app), transcription, filtered, post_process).await
+}
+
+async fn clean_up(
+    settings: &AppSettings,
+    transcription: &str,
+    filtered: bool,
+    post_process: bool,
+) -> ProcessedTranscription {
     let mut final_text = transcription.to_string();
     let mut post_processed_text: Option<String> = None;
     let mut post_process_prompt: Option<String> = None;
     let mut post_process_failed = false;
 
-    if post_process {
+    if post_process && (filtered || !can_skip_cleanup(transcription)) {
         // A reply that's blank once cleaned is no better than none.
         let outcome = match tokio::time::timeout(
             POST_PROCESS_TIMEOUT,
-            post_process_transcription(&settings, &final_text),
+            post_process_transcription(settings, &final_text),
         )
         .await
         {
-            Ok(PostProcessOutcome::Done(text)) => non_blank_post_processed_text(text)
-                .map_or(PostProcessOutcome::Failed, PostProcessOutcome::Done),
+            Ok(PostProcessOutcome::Done(text)) => match non_blank_post_processed_text(text) {
+                Some(text) if !looks_like_answer(transcription, &text) => {
+                    PostProcessOutcome::Done(text)
+                }
+                Some(_) => {
+                    warn!("Post-processing answered the transcript; pasting the original");
+                    PostProcessOutcome::Failed
+                }
+                None => PostProcessOutcome::Failed,
+            },
             Ok(outcome) => outcome,
             Err(_) => {
                 warn!(
@@ -844,6 +950,7 @@ impl ShortcutAction for TranscribeAction {
                     match transcription_result {
                         Ok(Transcription {
                             text: transcription,
+                            filtered,
                             language,
                         }) => {
                             debug!(
@@ -860,7 +967,12 @@ impl ShortcutAction for TranscribeAction {
                                 }
                             }
                             let Some(processed) = complete_unless_cancelled(
-                                process_transcription_output(&ah, &transcription, post_process),
+                                process_transcription_output(
+                                    &ah,
+                                    &transcription,
+                                    filtered,
+                                    post_process,
+                                ),
                                 || rm.was_cancelled_since(cancel_generation),
                             )
                             .await
@@ -1134,7 +1246,7 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
 #[cfg(test)]
 mod tests {
     use super::{
-        complete_unless_cancelled, is_blank_transcription, non_blank_post_processed_text,
+        clean_up, complete_unless_cancelled, is_blank_transcription, non_blank_post_processed_text,
         post_process_transcription, should_use_streaming_overlay, strip_invisible_chars,
         strip_think_block, PostProcessOutcome,
     };
@@ -1220,6 +1332,42 @@ mod tests {
             run_post_process(&post_process_settings(&url), "hello"),
             PostProcessOutcome::Failed
         );
+    }
+
+    #[test]
+    fn a_short_clean_message_never_reaches_the_model() {
+        // Nothing listens here, so a request would end in a failure.
+        let settings = post_process_settings("http://127.0.0.1:1");
+        let processed = tauri::async_runtime::block_on(clean_up(
+            &settings,
+            "Sounds good, see you tomorrow.",
+            false,
+            true,
+        ));
+        assert_eq!(processed.final_text, "Sounds good, see you tomorrow.");
+        assert!(!processed.post_process_failed);
+    }
+
+    #[test]
+    fn a_reply_that_answers_is_rejected() {
+        let url =
+            serve_once(r#"{"choices":[{"message":{"content":"Sure, I am happy to help you."}}]}"#);
+        let processed = tauri::async_runtime::block_on(clean_up(
+            &post_process_settings(&url),
+            "Can you not hear me?",
+            true,
+            true,
+        ));
+        assert_eq!(processed.final_text, "Can you not hear me?");
+        assert!(processed.post_process_failed);
+    }
+
+    #[test]
+    fn punctuated_cjk_is_not_mistaken_for_an_answer() {
+        assert!(!super::looks_like_answer(
+            "今天天气很好我们去公园吧",
+            "今天天气很好，我们去公园吧。"
+        ));
     }
 
     #[test]

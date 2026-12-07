@@ -315,7 +315,11 @@ impl TranscriptionJobManager {
             cancelled,
             percent: Cell::new(0),
         };
-        let Some(Transcription { text, language }) = tm.transcribe_in_chunks(samples, &control)?
+        let Some(Transcription {
+            text,
+            filtered,
+            language,
+        }) = tm.transcribe_in_chunks(samples, &control)?
         else {
             return Ok(JobEnd::Cancelled);
         };
@@ -329,6 +333,7 @@ impl TranscriptionJobManager {
         let processed = tauri::async_runtime::block_on(process_transcription_output(
             &self.app,
             &text,
+            filtered,
             entry.post_process_requested,
         ));
         // Post-processing can take a while; a cancel during it still wins.
