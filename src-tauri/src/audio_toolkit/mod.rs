@@ -2,6 +2,7 @@ pub mod audio;
 pub mod chunking;
 pub mod constants;
 pub(crate) mod cpu_engine;
+mod dashes;
 pub mod lang_id;
 pub mod text;
 pub mod utils;
@@ -11,6 +12,7 @@ pub use audio::{
     decode_audio_file, list_output_devices, read_wav_samples, save_wav_file, verify_wav_file,
     CaptureSink, CaptureVad, VadPolicy,
 };
+pub use dashes::remove_em_dashes;
 pub use lang_id::detect_output_language;
 pub use text::{
     apply_custom_words, apply_name_corrections, normalize_transcription_output,

@@ -1,6 +1,7 @@
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use crate::apple_intelligence;
 use crate::audio_feedback::{play_feedback_sound, play_feedback_sound_blocking, SoundType};
+use crate::audio_toolkit::remove_em_dashes;
 use crate::audio_toolkit::VadPolicy;
 use crate::managers::audio::{recording_notice_code, AudioRecordingManager};
 use crate::managers::history::HistoryManager;
@@ -181,6 +182,18 @@ fn non_blank_post_processed_text(text: String) -> Option<String> {
         None
     } else {
         Some(text)
+    }
+}
+
+const NO_EM_DASHES_INSTRUCTION: &str =
+    "Never write em dashes or spaced en dashes; use a comma or a hyphen.";
+
+/// Prepended, because a prompt may end with the transcript itself.
+fn with_dash_rule(prompt: String, allow_em_dashes: bool) -> String {
+    if allow_em_dashes {
+        prompt
+    } else {
+        format!("{NO_EM_DASHES_INSTRUCTION}\n\n{prompt}")
     }
 }
 
@@ -384,6 +397,8 @@ async fn post_process_transcription(
         return PostProcessOutcome::Failed;
     }
 
+    let prompt = with_dash_rule(prompt, settings.allow_em_dashes);
+
     debug!(
         "Starting LLM post-processing with provider '{}' (model: {})",
         provider.id, model
@@ -571,7 +586,7 @@ pub(crate) async fn process_transcription_output(
     clean_up(&get_settings(app), transcription, filtered, post_process).await
 }
 
-async fn clean_up(
+pub(crate) async fn clean_up(
     settings: &AppSettings,
     transcription: &str,
     filtered: bool,
@@ -627,6 +642,11 @@ async fn clean_up(
                 }
             }
         }
+    }
+
+    if !settings.allow_em_dashes {
+        final_text = remove_em_dashes(&final_text);
+        post_processed_text = post_processed_text.map(|text| remove_em_dashes(&text));
     }
 
     ProcessedTranscription {
@@ -1368,6 +1388,21 @@ mod tests {
             "今天天气很好我们去公园吧",
             "今天天气很好，我们去公园吧。"
         ));
+    }
+
+    #[test]
+    fn allowing_em_dashes_leaves_text_and_prompt_alone() {
+        let mut settings = post_process_settings("http://127.0.0.1:1");
+        let text = "It works \u{2014} mostly.";
+        let run = |settings: &crate::settings::AppSettings| {
+            tauri::async_runtime::block_on(clean_up(settings, text, false, false)).final_text
+        };
+        assert_eq!(run(&settings), "It works, mostly.");
+        assert!(super::with_dash_rule("Clean".into(), false).starts_with("Never write em dashes"));
+
+        settings.allow_em_dashes = true;
+        assert_eq!(run(&settings), text);
+        assert_eq!(super::with_dash_rule("Clean".into(), true), "Clean");
     }
 
     #[test]

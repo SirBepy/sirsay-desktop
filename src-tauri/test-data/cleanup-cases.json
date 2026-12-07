@@ -38,6 +38,25 @@
     { "id": "correction-day", "check": "model", "input": "Let's meet Tuesday, sorry, Wednesday.", "expected": "Let's meet Wednesday." },
     { "id": "filler-like", "check": "model", "input": "It was, like, really cold.", "expected": "It was really cold." },
     { "id": "meaningful-like", "check": "model", "input": "I like it.", "expected": "I like it." },
-    { "id": "question-not-answered", "check": "model", "input": "Um, can you not hear me?", "expected": "Can you not hear me?" }
+    { "id": "question-not-answered", "check": "model", "input": "Um, can you not hear me?", "expected": "Can you not hear me?" },
+
+    { "id": "dash-unspaced", "check": "final", "input": "I came\u2014and left.", "expected": "I came, and left." },
+    { "id": "dash-pair-spaced", "check": "final", "input": "The dog \u2014 a beagle \u2014 barked.", "expected": "The dog, a beagle, barked." },
+    { "id": "dash-spaced-en", "check": "final", "input": "It works \u2013 mostly.", "expected": "It works, mostly." },
+    { "id": "dash-number-range", "check": "final", "input": "Bring 5\u201310 chairs.", "expected": "Bring 5-10 chairs." },
+    { "id": "dash-spaced-range", "check": "final", "input": "It costs $5 \u2014 $10.", "expected": "It costs $5-$10." },
+    { "id": "dash-keeps-unspaced-en", "check": "final", "input": "The London\u2013Paris train", "expected": "The London\u2013Paris train" },
+    { "id": "dash-keeps-hyphen", "check": "final", "input": "A well-known to-do - really", "expected": "A well-known to-do - really" },
+    { "id": "dash-cut-off", "check": "final", "input": "I was going to\u2014", "expected": "I was going to-" },
+    { "id": "dash-bullet", "check": "final", "input": "List:\n\u2014 Milk\n\u2013 Eggs", "expected": "List:\n- Milk\n- Eggs" },
+    { "id": "dash-after-comma", "check": "final", "input": "Well, \u2014 yes.", "expected": "Well, yes." },
+    { "id": "dash-before-period", "check": "final", "input": "Done \u2014.", "expected": "Done." },
+    { "id": "dash-before-closing-quote", "check": "final", "input": "He said \"I was going to\u2014\" and left.", "expected": "He said \"I was going to-\" and left." },
+    { "id": "dash-before-closing-bracket", "check": "final", "input": "(see below \u2014)", "expected": "(see below -)" },
+    { "id": "dash-after-opening-quote", "check": "final", "input": "He wrote \"\u2014and left\"", "expected": "He wrote \"and left\"" },
+    { "id": "dash-before-opening-quote", "check": "final", "input": "He said\u2014\"no\"", "expected": "He said, \"no\"" },
+    { "id": "dash-before-dot-word", "check": "final", "input": "Open the file \u2014 .env is missing", "expected": "Open the file, .env is missing" },
+    { "id": "dash-twice", "check": "final", "input": "a \u2014 \u2014 b", "expected": "a, b" },
+    { "id": "dash-indented-bullet", "check": "final", "input": "List:\n  \u2014 sub", "expected": "List:\n  - sub" }
   ]
 }

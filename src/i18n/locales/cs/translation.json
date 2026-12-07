@@ -618,6 +618,10 @@
         "title": "Odstranit výplňová slova",
         "description": "Odstraňuje běžná slova vyjadřující váhání z přepisů. Vypnutím je zachováte."
       },
+      "emDashes": {
+        "title": "Povolit dlouhé pomlčky",
+        "description": "Když je vypnuto, nahradí se čárkami nebo spojovníky."
+      },
       "chineseScript": {
         "title": "Čínské písmo",
         "description": "Přepisy v mandarínštině a kantonštině se píší zjednodušenými znaky nebo tradičními znaky, jak se píší na Tchaj-wanu či v Hongkongu. Ostatní jazyky zůstanou beze změny.",

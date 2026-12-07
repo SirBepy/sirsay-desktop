@@ -1464,6 +1464,15 @@ pub fn change_filler_word_removal_enabled_setting(
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_allow_em_dashes_setting(app: AppHandle, allowed: bool) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.allow_em_dashes = allowed;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_chinese_script_setting(app: AppHandle, script: ChineseScript) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.chinese_script = script;

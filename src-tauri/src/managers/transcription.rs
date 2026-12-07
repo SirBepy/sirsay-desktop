@@ -2129,6 +2129,15 @@ mod tests {
         for case in cases {
             let id = case["id"].as_str().unwrap();
             let input = case["input"].as_str().unwrap();
+            // Step 5 gets the model's reply, line breaks and all, so it skips
+            // steps 1 to 3.
+            if case["check"] == "final" {
+                let processed = tauri::async_runtime::block_on(crate::actions::clean_up(
+                    &settings, input, false, false,
+                ));
+                assert_eq!(processed.final_text, case["expected"], "{id}");
+                continue;
+            }
             // Short dictations often arrive with no detected language.
             for evidence in [
                 OutputLanguageEvidence::UserSelected("en".to_string()),

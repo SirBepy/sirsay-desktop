@@ -618,6 +618,10 @@
         "title": "Töltelékszavak eltávolítása",
         "description": "Eltávolítja az átiratokból a gyakori töltelékszavakat. Kapcsold ki, ha meg akarod tartani őket."
       },
+      "emDashes": {
+        "title": "Hosszú gondolatjelek engedélyezése",
+        "description": "Kikapcsolva vesszőkké vagy kötőjelekké alakulnak."
+      },
       "chineseScript": {
         "title": "Kínai írásmód",
         "description": "A mandarin és kantoni átiratokat egyszerűsített írásjegyekkel, vagy a Tajvanon, illetve Hongkongban használt hagyományos írásjegyekkel írja. Más nyelveket nem módosít.",
