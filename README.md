@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="#build-and-run">Build and run</a> ·
-  <a href="https://github.com/SirBepy/sirsay-android">SirSay Android</a> ·
+  <a href="https://github.com/SirBepy/sirsay-mobile">SirSay Mobile</a> ·
   <a href="https://github.com/cjpais/Handy">Upstream Handy</a>
 </p>
 
@@ -39,7 +39,7 @@ Hold or tap a shortcut, talk, and your words are pasted into whatever app you ar
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | **Warm cleanup model** | The local AI cleanup model starts loading when you start recording, so the cleaned text arrives sooner.                  |
 | **Steady cleanup**     | Custom-provider cleanup runs at temperature 0, so the same words come out the same way.                                  |
-| **Its own look**       | The SirSay name, mustache icons and indigo accent, matching [SirSay Android](https://github.com/SirBepy/sirsay-android). |
+| **Its own look**       | The SirSay name, mustache icons and indigo accent, matching [SirSay Mobile](https://github.com/SirBepy/sirsay-mobile). |
 | **No self-update**     | Handy's updater is switched off, because it would install Handy over SirSay.                                             |
 
 Coming from Handy? SirSay keeps the same app identifier, so your settings, history and downloaded models are picked up as they are. Run one of the two at a time. If Handy started at login, turn that off in Handy first. If you uninstall Handy, leave "delete application data" unchecked, or SirSay loses the shared settings and models. To move a portable Handy, install SirSay into the same folder.

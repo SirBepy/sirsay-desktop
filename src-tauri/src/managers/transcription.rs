@@ -2114,7 +2114,7 @@ mod tests {
         assert_eq!(available_transcribe_accelerators(true), ["cpu"]);
     }
 
-    /// Runs a copy of SirSay Android's docs/cleanup-cases.json.
+    /// Runs a copy of SirSay Mobile's docs/cleanup-cases.json.
     #[test]
     fn shared_cleanup_cases() {
         let file: serde_json::Value =

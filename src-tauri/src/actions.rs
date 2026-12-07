@@ -201,7 +201,7 @@ fn with_dash_rule(prompt: String, allow_em_dashes: bool) -> String {
 const SKIP_MAX_WORDS: usize = 8;
 
 /// Words that mean there is something to clean: fillers, self-corrections and
-/// lists. Shared with SirSay Android (its docs/cleanup-rules.md).
+/// lists. Shared with SirSay Mobile (its docs/cleanup-rules.md).
 const NEEDS_CLEANUP: &[&str] = &[
     "um",
     "uh",

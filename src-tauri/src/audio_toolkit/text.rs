@@ -322,7 +322,7 @@ fn gated_filler_words_for_language(lang: &str) -> &'static [&'static str] {
     }
 }
 
-/// The only sounds removed from English, shared with SirSay Android
+/// The only sounds removed from English, shared with SirSay Mobile
 /// (its docs/cleanup-rules.md). Anything else can carry meaning, so the
 /// cleanup model judges it in context.
 const ENGLISH_FILLER_WORDS: &[&str] = &["um", "uh", "erm", "ah", "er"];
@@ -396,7 +396,7 @@ fn collapse_stutters(text: &str, min_repeats: usize) -> String {
 }
 
 // Fillers are marked before they are cut, so only punctuation touching a mark
-// is rewritten and "e.g., adb" stays as dictated. Same method as SirSay Android.
+// is rewritten and "e.g., adb" stays as dictated. Same method as SirSay Mobile.
 const MARK: char = '\u{1}';
 const CAPITALIZE: char = '\u{3}';
 
