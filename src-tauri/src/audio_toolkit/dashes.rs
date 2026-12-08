@@ -17,7 +17,7 @@ fn is_em(c: char) -> bool {
 /// An en dash counts only when it stands alone: "London\u{2013}Paris" is not
 /// used as an em dash.
 fn is_dash_at(text: &[char], index: usize) -> bool {
-    let edge = |c: Option<&char>| c.map_or(true, |&c| is_space(c) || c == '\n');
+    let edge = |c: Option<&char>| c.is_none_or(|&c| is_space(c) || c == '\n');
     match text.get(index) {
         Some(&'\u{2013}') => {
             edge(index.checked_sub(1).and_then(|i| text.get(i))) && edge(text.get(index + 1))
@@ -72,7 +72,7 @@ fn dash_run_end(text: &[char], start: usize) -> Option<usize> {
 }
 
 fn ends_word(text: &[char], index: usize) -> bool {
-    text.get(index).map_or(true, |c| !c.is_alphanumeric())
+    text.get(index).is_none_or(|c| !c.is_alphanumeric())
 }
 
 // A straight quote opens or closes depending on what is on its other side.
@@ -92,6 +92,7 @@ fn closes_at(text: &[char], index: usize) -> bool {
     }
 }
 
+/// Rewrites em dashes, and en dashes used like them, as plain punctuation.
 pub fn remove_em_dashes(text: &str) -> String {
     let text = join_number_ranges(&text.chars().collect::<Vec<_>>());
     let mut out = String::new();
@@ -104,10 +105,10 @@ pub fn remove_em_dashes(text: &str) -> String {
         };
         let before = i.checked_sub(1).map(|b| text[b]);
         let after = text.get(end).copied();
-        let line_ends = after.map_or(true, |c| c == '\n');
+        let line_ends = after.is_none_or(|c| c == '\n');
         let after_punctuation = before.is_some_and(|c| PUNCTUATION.contains(c));
 
-        if before.map_or(true, |c| c == '\n') {
+        if before.is_none_or(|c| c == '\n') {
             // A dash opening a line is a bullet.
             out.extend(text[i..end].iter().take_while(|&&c| is_space(c)));
             out.push_str(if line_ends { "-" } else { "- " });

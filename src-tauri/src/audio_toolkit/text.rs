@@ -268,8 +268,7 @@ fn extract_punctuation(word: &str) -> (&str, &str) {
 /// Evidence for the language of the text being cleaned.
 ///
 /// This intentionally describes the transcription output, not Handy's UI
-/// language. Unknown output languages fail closed: built-in filler removal is
-/// skipped rather than applying a language profile speculatively.
+/// language. `Unknown` selects no language-gated filler list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OutputLanguageEvidence {
     UserSelected(String),
@@ -331,6 +330,7 @@ const ENGLISH_FILLER_WORDS: &[&str] = &["um", "uh", "erm", "ah", "er"];
 static NAME_MISHEARINGS: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?i)\b(?:circe|cersei)\b").unwrap());
 
+/// Writes "SirSay" where the speech model heard one of [`NAME_MISHEARINGS`].
 pub fn apply_name_corrections(text: &str) -> String {
     NAME_MISHEARINGS.replace_all(text, "SirSay").into_owned()
 }
@@ -483,10 +483,11 @@ fn remove_marks(marked: &str) -> String {
 
 /// Removes filler words from transcription output when enabled.
 ///
-/// Built-in removal is two-tiered: [`UNIVERSAL_FILLER_WORDS`] apply regardless
-/// of language evidence, while [`gated_filler_words_for_language`] tokens are
-/// only removed when the output language is known. A custom list is an
-/// explicit user override and replaces both tiers without requiring language
+/// English output loses only [`ENGLISH_FILLER_WORDS`]. Otherwise
+/// [`UNIVERSAL_FILLER_WORDS`] are removed, plus the
+/// [`gated_filler_words_for_language`] tokens when the output language is
+/// known. A custom list is an explicit user override and replaces the built-in
+/// lists without requiring language
 /// evidence. `Some(empty vec)` disables removal, preserving the legacy
 /// power-user setting. The master toggle takes precedence over both built-in
 /// and custom lists.

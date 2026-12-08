@@ -596,6 +596,7 @@ pub(crate) async fn process_transcription_output(
     clean_up(&get_settings(app), transcription, filtered, post_process).await
 }
 
+/// [`process_transcription_output`] on explicit settings, without the app handle.
 pub(crate) async fn clean_up(
     settings: &AppSettings,
     transcription: &str,

@@ -16,6 +16,9 @@ src-tauri/gen
 src/bindings.ts
 src-tauri/src/catalog/catalog.json
 
+# Copied from SirSay Mobile, kept in its layout
+src-tauri/test-data/cleanup-cases.json
+
 # Misc
 .DS_Store
 *.log
