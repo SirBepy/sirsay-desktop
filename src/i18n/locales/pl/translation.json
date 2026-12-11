@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Skrót anulowania",
-            "description": "Skrót klawiaturowy do anulowania bieżącego nagrywania."
+            "description": "Opcjonalny klawisz anulowania bieżącego nagrywania. Domyślnie wyłączony, bo podczas nagrywania klawisz byłby odbierany innym aplikacjom. Przycisk Anuluj na nakładce zawsze działa, a anulowane nagranie zostaje w Historii."
           },
           "transcribe_with_post_process": {
             "name": "Skrót postprocessingu",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "Nie udało się ustawić skrótu: {{error}}"
-        }
+        },
+        "notSet": "Nie ustawiono"
       },
       "language": {
         "title": "Język",
@@ -712,6 +713,9 @@
       "transcribing": "Transkrybuję...",
       "transcriptionFailed": "Transkrypcja nie powiodła się. Możesz transkrybować ponownie za pomocą ikony ponowienia.",
       "notTranscribed": "Nie przetranskrybowano. Możesz to przetranskrybować za pomocą ikony ponowienia.",
+      "cancelled": "Anulowano",
+      "cancelledNotTranscribed": "Anulowano. Nic nie zostało wklejone. Użyj ikony transkrypcji, aby uzyskać tekst.",
+      "transcribeCancelled": "Transkrybuj",
       "transcribeFile": "Transkrybuj plik",
       "mediaFiles": "Audio i wideo",
       "fileUnsupported": "Nie udało się odczytać dźwięku z {{name}}.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Transkrypcja...",
     "processing": "Przetwarzanie...",
-    "loadingModel": "Wczytywanie modelu..."
+    "loadingModel": "Wczytywanie modelu...",
+    "cancel": "Anuluj (nagranie zostaje w Historii)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} może blokować 1 skrót",

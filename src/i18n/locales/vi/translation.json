@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Phím tắt hủy",
-            "description": "Phím tắt để hủy bản ghi hiện tại."
+            "description": "Phím tùy chọn để hủy bản ghi hiện tại. Tắt theo mặc định, vì phím sẽ bị lấy khỏi các ứng dụng khác khi đang ghi. Nút Hủy trên lớp phủ luôn hoạt động, và bản ghi đã hủy được giữ trong Lịch sử."
           },
           "transcribe_with_post_process": {
             "name": "Phím tắt xử lý sau",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "Không thể đặt phím tắt: {{error}}"
-        }
+        },
+        "notSet": "Chưa đặt"
       },
       "language": {
         "title": "Ngôn ngữ",
@@ -712,6 +713,9 @@
       "transcribing": "Đang phiên âm...",
       "transcriptionFailed": "Phiên âm thất bại. Bạn có thể phiên âm lại bằng biểu tượng thử lại.",
       "notTranscribed": "Chưa phiên âm. Bạn có thể phiên âm bằng biểu tượng thử lại.",
+      "cancelled": "Đã hủy",
+      "cancelledNotTranscribed": "Đã hủy. Không có gì được dán. Dùng biểu tượng phiên âm để lấy văn bản.",
+      "transcribeCancelled": "Phiên âm",
       "transcribeFile": "Chép lời tệp",
       "mediaFiles": "Âm thanh và video",
       "fileUnsupported": "Không thể đọc âm thanh từ {{name}}.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Đang chuyển đổi...",
     "processing": "Đang xử lý...",
-    "loadingModel": "Đang tải mô hình..."
+    "loadingModel": "Đang tải mô hình...",
+    "cancel": "Hủy (bản ghi được giữ trong Lịch sử)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} có thể đang chặn 1 phím tắt",

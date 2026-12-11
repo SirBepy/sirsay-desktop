@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "취소 단축키",
-            "description": "현재 녹음을 취소하는 키보드 단축키입니다."
+            "description": "현재 녹음을 취소하는 선택 키입니다. 녹음 중 다른 앱에서 키를 가져가게 되므로 기본값은 꺼짐입니다. 오버레이의 취소 버튼은 항상 작동하며, 취소된 녹음은 기록에 보관됩니다."
           },
           "transcribe_with_post_process": {
             "name": "후처리 단축키",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "단축키 설정 실패: {{error}}"
-        }
+        },
+        "notSet": "설정 안 됨"
       },
       "language": {
         "title": "언어",
@@ -712,6 +713,9 @@
       "transcribing": "전사 중...",
       "transcriptionFailed": "전사에 실패했습니다. 재시도 아이콘을 사용하여 다시 전사할 수 있습니다.",
       "notTranscribed": "전사되지 않았습니다. 재시도 아이콘을 사용하여 전사할 수 있습니다.",
+      "cancelled": "취소됨",
+      "cancelledNotTranscribed": "취소되었습니다. 아무것도 붙여넣지 않았습니다. 텍스트를 얻으려면 받아쓰기 아이콘을 사용하세요.",
+      "transcribeCancelled": "받아쓰기",
       "transcribeFile": "파일 받아쓰기",
       "mediaFiles": "오디오 및 비디오",
       "fileUnsupported": "{{name}}에서 오디오를 읽을 수 없습니다.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "텍스트로 변환 중...",
     "processing": "처리 중...",
-    "loadingModel": "모델 로딩 중..."
+    "loadingModel": "모델 로딩 중...",
+    "cancel": "취소(녹음은 기록에 보관됩니다)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}}이(가) 단축키 1개를 차단하고 있을 수 있습니다",

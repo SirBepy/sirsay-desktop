@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Drecera de cancel·lació",
-            "description": "La drecera de teclat per cancel·lar l'enregistrament actual."
+            "description": "Tecla opcional per cancel·lar l'enregistrament actual. Desactivada per defecte, perquè la tecla s'agafaria a les altres aplicacions mentre graves. El botó Cancel·la de la superposició sempre funciona, i un enregistrament cancel·lat es conserva a l'Historial."
           },
           "transcribe_with_post_process": {
             "name": "Drecera de postprocessament",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "No s'ha pogut definir la drecera: {{error}}"
-        }
+        },
+        "notSet": "Sense definir"
       },
       "language": {
         "title": "Llengua",
@@ -712,6 +713,9 @@
       "transcribing": "S'està transcrivint...",
       "transcriptionFailed": "La transcripció ha fallat. Podeu tornar a transcriure amb la icona de reintent.",
       "notTranscribed": "No s'ha transcrit. Podeu transcriure-ho amb la icona de reintent.",
+      "cancelled": "Cancel·lat",
+      "cancelledNotTranscribed": "Cancel·lat. No s'ha enganxat res. Usa la icona de transcriure per obtenir el text.",
+      "transcribeCancelled": "Transcriu",
       "transcribeFile": "Transcriu un fitxer",
       "mediaFiles": "Àudio i vídeo",
       "fileUnsupported": "No s'ha pogut llegir l'àudio de {{name}}.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "S'està transcrivint...",
     "processing": "S'està processant...",
-    "loadingModel": "S'està carregant el model..."
+    "loadingModel": "S'està carregant el model...",
+    "cancel": "Cancel·la (l'enregistrament es conserva a l'Historial)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} pot estar blocant 1 drecera",

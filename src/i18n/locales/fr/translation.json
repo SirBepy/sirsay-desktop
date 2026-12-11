@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Raccourci d'Annulation",
-            "description": "Le raccourci clavier pour annuler l'enregistrement en cours."
+            "description": "Touche facultative pour annuler l'enregistrement en cours. Désactivée par défaut, car la touche serait retirée aux autres applications pendant l'enregistrement. Le bouton Annuler de la surcouche fonctionne toujours, et un enregistrement annulé reste dans l'Historique."
           },
           "transcribe_with_post_process": {
             "name": "Raccourci de post-traitement",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "Échec de la définition du raccourci : {{error}}"
-        }
+        },
+        "notSet": "Non défini"
       },
       "language": {
         "title": "Langue",
@@ -712,6 +713,9 @@
       "transcribing": "Transcription en cours...",
       "transcriptionFailed": "La transcription a échoué. Vous pouvez re-transcrire en utilisant l'icône de réessai.",
       "notTranscribed": "Non transcrit. Vous pouvez le transcrire en utilisant l'icône de réessai.",
+      "cancelled": "Annulé",
+      "cancelledNotTranscribed": "Annulé. Rien n'a été collé. Utilisez l'icône de transcription pour obtenir le texte.",
+      "transcribeCancelled": "Transcrire",
       "transcribeFile": "Transcrire un fichier",
       "mediaFiles": "Audio et vidéo",
       "fileUnsupported": "Impossible de lire l'audio de {{name}}.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Transcription...",
     "processing": "Traitement...",
-    "loadingModel": "Chargement du modèle..."
+    "loadingModel": "Chargement du modèle...",
+    "cancel": "Annuler (l'enregistrement reste dans l'Historique)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} bloque peut-être 1 raccourci",

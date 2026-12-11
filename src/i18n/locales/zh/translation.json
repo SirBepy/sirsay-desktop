@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "取消快捷键",
-            "description": "用于取消当前录制的键盘快捷键。"
+            "description": "取消当前录音的可选按键。默认关闭,因为录音期间该按键会被从其他应用中夺走。浮层上的取消按钮始终可用,取消的录音会保留在历史记录中。"
           },
           "transcribe_with_post_process": {
             "name": "后处理快捷键",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "无法设置快捷键: {{error}}"
-        }
+        },
+        "notSet": "未设置"
       },
       "language": {
         "title": "语言",
@@ -712,6 +713,9 @@
       "transcribing": "转录中...",
       "transcriptionFailed": "转录失败。您可以使用重试图标重新转录。",
       "notTranscribed": "尚未转录。您可以使用重试图标进行转录。",
+      "cancelled": "已取消",
+      "cancelledNotTranscribed": "已取消,未粘贴任何内容。点击转录图标即可获取文字。",
+      "transcribeCancelled": "转录",
       "transcribeFile": "转录文件",
       "mediaFiles": "音频和视频",
       "fileUnsupported": "无法读取 {{name}} 中的音频。",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "正在转录...",
     "processing": "处理中...",
-    "loadingModel": "正在加载模型..."
+    "loadingModel": "正在加载模型...",
+    "cancel": "取消(录音会保留在历史记录中)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} 可能正在阻止 1 个快捷键",

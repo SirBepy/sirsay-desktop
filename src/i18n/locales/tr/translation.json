@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "İptal Kısayolu",
-            "description": "Mevcut kaydı iptal etmek için klavye kısayolu."
+            "description": "Geçerli kaydı iptal etmek için isteğe bağlı tuş. Kayıt sırasında tuş diğer uygulamalardan alınacağı için varsayılan olarak kapalıdır. Yer paylaşımındaki İptal düğmesi her zaman çalışır ve iptal edilen kayıt Geçmiş'te tutulur."
           },
           "transcribe_with_post_process": {
             "name": "Son İşlem Kısayolu",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "Kısayol ayarlanamadı: {{error}}"
-        }
+        },
+        "notSet": "Ayarlanmadı"
       },
       "language": {
         "title": "Dil",
@@ -712,6 +713,9 @@
       "transcribing": "Transkribe ediliyor...",
       "transcriptionFailed": "Transkripsiyon başarısız oldu. Yeniden deneme simgesini kullanarak tekrar transkribe edebilirsiniz.",
       "notTranscribed": "Transkribe edilmedi. Yeniden deneme simgesini kullanarak transkribe edebilirsiniz.",
+      "cancelled": "İptal edildi",
+      "cancelledNotTranscribed": "İptal edildi. Hiçbir şey yapıştırılmadı. Metni almak için yazıya dök simgesini kullanın.",
+      "transcribeCancelled": "Yazıya dök",
       "transcribeFile": "Dosyayı Yazıya Dök",
       "mediaFiles": "Ses ve video",
       "fileUnsupported": "{{name}} dosyasından ses okunamadı.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Transkribe ediliyor...",
     "processing": "İşleniyor...",
-    "loadingModel": "Model yükleniyor..."
+    "loadingModel": "Model yükleniyor...",
+    "cancel": "İptal (kayıt Geçmiş'te tutulur)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} 1 kısayolu engelliyor olabilir",

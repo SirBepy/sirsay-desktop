@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Cancel Shortcut",
-            "description": "The keyboard shortcut to cancel the current recording."
+            "description": "Optional key to cancel the current recording. Off by default, because the key would be taken from other apps while recording. The Cancel button on the overlay always works, and a cancelled recording is kept in History."
           },
           "transcribe_with_post_process": {
             "name": "Post-Processing Hotkey",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "Failed to set shortcut: {{error}}"
-        }
+        },
+        "notSet": "Not set"
       },
       "language": {
         "title": "Language",
@@ -712,6 +713,9 @@
       "transcribing": "Transcribing...",
       "transcriptionFailed": "Transcription failed. You can re-transcribe using the retry icon.",
       "notTranscribed": "Not transcribed. You can transcribe it using the retry icon.",
+      "cancelled": "Cancelled",
+      "cancelledNotTranscribed": "Cancelled. Nothing was pasted. Use the transcribe icon to get the text.",
+      "transcribeCancelled": "Transcribe",
       "transcribeFile": "Transcribe File",
       "mediaFiles": "Audio and video",
       "fileUnsupported": "Couldn't read audio from {{name}}.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Transcribing...",
     "processing": "Processing...",
-    "loadingModel": "Loading model..."
+    "loadingModel": "Loading model...",
+    "cancel": "Cancel (the recording is kept in History)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} may be blocking 1 shortcut",

@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Scorciatoia Annulla",
-            "description": "La scorciatoia da tastiera per annullare la registrazione in corso."
+            "description": "Tasto facoltativo per annullare la registrazione in corso. Disattivato per impostazione predefinita, perché il tasto verrebbe sottratto alle altre app durante la registrazione. Il pulsante Annulla dell'overlay funziona sempre, e una registrazione annullata resta nella Cronologia."
           },
           "transcribe_with_post_process": {
             "name": "Tasto di post-elaborazione",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "Errore nella configurazione della scorciatoia: {{error}}"
-        }
+        },
+        "notSet": "Non impostato"
       },
       "language": {
         "title": "Lingua",
@@ -712,6 +713,9 @@
       "transcribing": "Trascrizione in corso...",
       "transcriptionFailed": "Trascrizione fallita. Puoi ri-trascrivere usando l'icona di ripetizione.",
       "notTranscribed": "Non trascritto. Puoi trascriverlo usando l'icona di ripetizione.",
+      "cancelled": "Annullato",
+      "cancelledNotTranscribed": "Annullato. Non è stato incollato nulla. Usa l'icona di trascrizione per ottenere il testo.",
+      "transcribeCancelled": "Trascrivi",
       "transcribeFile": "Trascrivi file",
       "mediaFiles": "Audio e video",
       "fileUnsupported": "Impossibile leggere l'audio da {{name}}.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Trascrizione...",
     "processing": "Elaborazione...",
-    "loadingModel": "Caricamento del modello..."
+    "loadingModel": "Caricamento del modello...",
+    "cancel": "Annulla (la registrazione resta nella Cronologia)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} potrebbe bloccare 1 scorciatoia",

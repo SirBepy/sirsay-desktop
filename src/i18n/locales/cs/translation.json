@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Zkratka zrušení",
-            "description": "Klávesová zkratka pro zrušení aktuálního nahrávání."
+            "description": "Volitelná klávesa pro zrušení aktuálního nahrávání. Ve výchozím stavu vypnuto, protože by se klávesa během nahrávání odebírala ostatním aplikacím. Tlačítko Zrušit na překryvu funguje vždy a zrušená nahrávka zůstane v Historii."
           },
           "transcribe_with_post_process": {
             "name": "Klávesa pro následné zpracování",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "Nepodařilo se nastavit zkratku: {{error}}"
-        }
+        },
+        "notSet": "Nenastaveno"
       },
       "language": {
         "title": "Jazyk",
@@ -712,6 +713,9 @@
       "transcribing": "Přepisuji...",
       "transcriptionFailed": "Přepis selhal. Můžete zkusit přepis znovu pomocí ikony opakování.",
       "notTranscribed": "Nepřepsáno. Můžete to přepsat pomocí ikony opakování.",
+      "cancelled": "Zrušeno",
+      "cancelledNotTranscribed": "Zrušeno. Nic nebylo vloženo. Text získáte ikonou přepisu.",
+      "transcribeCancelled": "Přepsat",
       "transcribeFile": "Přepsat soubor",
       "mediaFiles": "Zvuk a video",
       "fileUnsupported": "Ze souboru {{name}} se nepodařilo načíst zvuk.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Přepisuji...",
     "processing": "Zpracovávám...",
-    "loadingModel": "Načítání modelu..."
+    "loadingModel": "Načítání modelu...",
+    "cancel": "Zrušit (nahrávka zůstane v Historii)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} může blokovat 1 zkratku",

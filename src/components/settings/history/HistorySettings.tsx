@@ -35,6 +35,7 @@ import { formatDateTime } from "@/utils/dateFormat";
 import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
 import { Button } from "../../ui/Button";
 import { copyToClipboard } from "./clipboard";
+import { isUntranscribedCancel } from "./entryState";
 import {
   pickAndTranscribeFiles,
   useFileReadsStore,
@@ -411,6 +412,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
     if (!retrying) setCancelling(false);
   }, [retrying]);
   const hasTranscription = entry.transcription_text.trim().length > 0;
+  const untranscribedCancel = isUntranscribedCancel(entry);
   const folded = hasTranscription && !retrying && !expanded;
 
   // Offer "Show more" only when the folded text is actually cut off.
@@ -469,6 +471,11 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       <div className="flex justify-between items-center gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <p className="text-sm font-medium shrink-0">{formattedDate}</p>
+          {untranscribedCancel && (
+            <span className="shrink-0 rounded-full bg-wash border border-line px-2 py-0.5 text-xs font-medium text-ink-2">
+              {t("settings.history.cancelled")}
+            </span>
+          )}
           {entry.source_name && (
             <span
               className="flex items-center gap-1 min-w-0 text-sm text-ink-3"
@@ -520,7 +527,11 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           ) : (
             <IconButton
               onClick={() => retryTranscription(entry.id)}
-              title={t("settings.history.retranscribe")}
+              title={
+                untranscribedCancel
+                  ? t("settings.history.transcribeCancelled")
+                  : t("settings.history.retranscribe")
+              }
             >
               <RotateCcw width={16} height={16} />
             </IconButton>
@@ -562,10 +573,12 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             ? progressText
             : hasTranscription
               ? entry.transcription_text
-              : entry.source_name
-                ? // Cancelled, interrupted by a quit, or failed.
-                  t("settings.history.notTranscribed")
-                : t("settings.history.transcriptionFailed")}
+              : untranscribedCancel
+                ? t("settings.history.cancelledNotTranscribed")
+                : entry.source_name
+                  ? // Cancelled, interrupted by a quit, or failed.
+                    t("settings.history.notTranscribed")
+                  : t("settings.history.transcriptionFailed")}
         </p>
         {hasTranscription && !retrying && (expanded || overflows) && (
           <button

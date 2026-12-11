@@ -581,7 +581,7 @@ fn default_model() -> String {
     "".to_string()
 }
 
-const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = 3;
+const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = 4;
 
 fn default_settings_schema_version() -> u32 {
     CURRENT_SETTINGS_SCHEMA_VERSION
@@ -1024,8 +1024,11 @@ pub fn get_default_settings() -> AppSettings {
             id: "cancel".to_string(),
             name: "Cancel".to_string(),
             description: "Cancels the current recording.".to_string(),
-            default_binding: "escape".to_string(),
-            current_binding: "escape".to_string(),
+            // Unbound: a key grabbed from other apps while recording (Escape
+            // was) gets in the way of what the user is typing. The overlay's
+            // cancel button is the way to cancel; a user can still bind a key.
+            default_binding: String::new(),
+            current_binding: String::new(),
         },
     );
 
@@ -1361,6 +1364,22 @@ fn apply_settings_migrations(
             )
         {
             settings.paste_delay_after_ms = default_paste_delay_after_ms();
+        }
+        settings.settings_schema_version = CURRENT_SETTINGS_SCHEMA_VERSION;
+        updated = true;
+    }
+
+    if stored_schema_version < 4 {
+        // Escape used to be the default Cancel key, grabbed from every app
+        // while recording. Someone still on it got it by default, so unbind it
+        // once; any other key was a choice and stays.
+        if let Some(cancel) = settings.bindings.get_mut("cancel") {
+            if cancel.current_binding.eq_ignore_ascii_case("escape") {
+                cancel.current_binding = String::new();
+            }
+            if cancel.default_binding.eq_ignore_ascii_case("escape") {
+                cancel.default_binding = String::new();
+            }
         }
         settings.settings_schema_version = CURRENT_SETTINGS_SCHEMA_VERSION;
         updated = true;
@@ -1732,6 +1751,48 @@ mod tests {
         // matching legacy mode rather than the new hold-or-toggle default.
         assert_eq!(settings.shortcut_activation, ShortcutActivation::Toggle);
         assert_eq!(settings.transcribe_gpu_device, None);
+        // This store still has Escape as the cancel key it was given.
+        assert_eq!(settings.bindings["cancel"].current_binding, "");
+    }
+
+    fn settings_with_cancel_key(
+        schema_version: u64,
+        key: &str,
+    ) -> (AppSettings, serde_json::Value) {
+        let mut stored = default_settings_json();
+        stored["settings_schema_version"] = serde_json::json!(schema_version);
+        stored["bindings"]["cancel"]["current_binding"] = serde_json::json!(key);
+        stored["bindings"]["cancel"]["default_binding"] = serde_json::json!("escape");
+        let settings = serde_json::from_value(stored.clone()).expect("settings parse");
+        (settings, stored)
+    }
+
+    #[test]
+    fn cancel_is_unbound_by_default() {
+        let defaults = get_default_settings();
+        assert_eq!(defaults.bindings["cancel"].default_binding, "");
+        assert_eq!(defaults.bindings["cancel"].current_binding, "");
+    }
+
+    #[test]
+    fn migration_unbinds_the_escape_cancel_key_once() {
+        let (mut settings, stored) = settings_with_cancel_key(3, "escape");
+        assert!(apply_settings_migrations(&mut settings, &stored));
+        assert_eq!(settings.bindings["cancel"].current_binding, "");
+        assert_eq!(settings.bindings["cancel"].default_binding, "");
+
+        // Someone who binds Escape again afterwards keeps it.
+        settings.bindings.get_mut("cancel").unwrap().current_binding = "escape".to_string();
+        let stored = serde_json::to_value(&settings).unwrap();
+        apply_settings_migrations(&mut settings, &stored);
+        assert_eq!(settings.bindings["cancel"].current_binding, "escape");
+    }
+
+    #[test]
+    fn migration_keeps_a_cancel_key_the_user_chose() {
+        let (mut settings, stored) = settings_with_cancel_key(3, "ctrl+shift+x");
+        apply_settings_migrations(&mut settings, &stored);
+        assert_eq!(settings.bindings["cancel"].current_binding, "ctrl+shift+x");
     }
 
     #[test]

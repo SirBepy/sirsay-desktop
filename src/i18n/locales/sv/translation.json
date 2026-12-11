@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Kortkommando för att avbryta",
-            "description": "Kortkommandot för att avbryta den aktuella inspelningen."
+            "description": "Valfri tangent för att avbryta den pågående inspelningen. Av som standard, eftersom tangenten annars skulle tas från andra appar under inspelning. Avbryt-knappen på överlägget fungerar alltid, och en avbruten inspelning sparas i Historik."
           },
           "transcribe_with_post_process": {
             "name": "Snabbkommando för efterbearbetning",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "Misslyckades med att ställa in kortkommando: {{error}}"
-        }
+        },
+        "notSet": "Inte angiven"
       },
       "language": {
         "title": "Språk",
@@ -712,6 +713,9 @@
       "transcribing": "Transkriberar...",
       "transcriptionFailed": "Transkribering misslyckades. Du kan transkribera igen med hjälp av ikonen för nytt försök.",
       "notTranscribed": "Inte transkriberad. Du kan transkribera den med hjälp av ikonen för nytt försök.",
+      "cancelled": "Avbruten",
+      "cancelledNotTranscribed": "Avbruten. Inget klistrades in. Använd transkriberingsikonen för att få texten.",
+      "transcribeCancelled": "Transkribera",
       "transcribeFile": "Transkribera fil",
       "mediaFiles": "Ljud och video",
       "fileUnsupported": "Kunde inte läsa ljud från {{name}}.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Transkriberar...",
     "processing": "Bearbetar...",
-    "loadingModel": "Laddar modell..."
+    "loadingModel": "Laddar modell...",
+    "cancel": "Avbryt (inspelningen sparas i Historik)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} kanske blockerar 1 kortkommando",

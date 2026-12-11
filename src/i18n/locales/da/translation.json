@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Annulleringsgenvej",
-            "description": "Tastaturgenvejen til at annullere den aktuelle optagelse."
+            "description": "Valgfri tast til at annullere den aktuelle optagelse. Slået fra som standard, fordi tasten ellers ville blive taget fra andre apps under optagelse. Annullér-knappen på overlayet virker altid, og en annulleret optagelse gemmes i Historik."
           },
           "transcribe_with_post_process": {
             "name": "Genvej til efterbehandling",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "Kunne ikke indstille genvej: {{error}}"
-        }
+        },
+        "notSet": "Ikke angivet"
       },
       "language": {
         "title": "Sprog",
@@ -712,6 +713,9 @@
       "transcribing": "Transskriberer...",
       "transcriptionFailed": "Transskription mislykkedes. Du kan transskribere igen ved hjælp af genforsøgsikonet.",
       "notTranscribed": "Ikke transskriberet. Du kan transskribere den ved hjælp af genforsøgsikonet.",
+      "cancelled": "Annulleret",
+      "cancelledNotTranscribed": "Annulleret. Intet blev indsat. Brug transskriberingsikonet for at få teksten.",
+      "transcribeCancelled": "Transskribér",
       "transcribeFile": "Transskriber fil",
       "mediaFiles": "Lyd og video",
       "fileUnsupported": "Kunne ikke læse lyd fra {{name}}.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Transskriberer...",
     "processing": "Behandler...",
-    "loadingModel": "Indlæser model..."
+    "loadingModel": "Indlæser model...",
+    "cancel": "Annullér (optagelsen gemmes i Historik)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} blokerer muligvis 1 genvej",

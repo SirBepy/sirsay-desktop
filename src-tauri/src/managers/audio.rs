@@ -1397,21 +1397,10 @@ impl AudioRecordingManager {
                     }
                 }
 
-                if self.was_cancelled_since(cancel_generation) {
-                    debug!("Recording stop cancelled; discarding captured samples");
-                    return None;
-                }
-
-                // Pad if very short
-                let s_len = samples.len();
-                // debug!("Got {} samples", s_len);
-                if s_len < WHISPER_SAMPLE_RATE && s_len > 0 {
-                    let mut padded = samples;
-                    padded.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
-                    Some(padded)
-                } else {
-                    Some(samples)
-                }
+                Some(finish_samples(
+                    samples,
+                    self.was_cancelled_since(cancel_generation),
+                ))
             }
             _ => None,
         }
@@ -1425,11 +1414,14 @@ impl AudioRecordingManager {
         self.recording_active.load(Ordering::SeqCst)
     }
 
-    /// Cancel any ongoing recording without returning audio samples
-    pub fn cancel_recording(&self) {
+    /// Cancel any ongoing recording. Returns the audio captured so far so the
+    /// caller can keep it; empty when nothing was recording, or when a stop
+    /// is already under way (its own task keeps that audio).
+    pub fn cancel_recording(&self) -> Vec<f32> {
         self.invalidate_recording_readiness();
         self.cancel_generation.fetch_add(1, Ordering::AcqRel);
         let mut state = self.state.lock().unwrap();
+        let mut captured = Vec::new();
 
         match *state {
             RecordingState::Recording { .. } => {
@@ -1437,7 +1429,7 @@ impl AudioRecordingManager {
                 drop(state);
 
                 if let Some(microphone) = self.recorder.lock().unwrap().as_ref() {
-                    let _ = self.collect_recording(microphone); // Discard the result
+                    captured = self.collect_recording(microphone);
                 }
 
                 *self.is_recording.lock().unwrap() = false;
@@ -1456,12 +1448,41 @@ impl AudioRecordingManager {
             }
             RecordingState::Idle => {}
         }
+        captured
+    }
+}
+
+/// The audio a stop hands back. A cancel that lands while the stop is under
+/// way still returns it, as recorded: the caller keeps it in History, and a
+/// cancel must never lose audio. Otherwise very short audio is padded for the
+/// model.
+fn finish_samples(samples: Vec<f32>, cancelled: bool) -> Vec<f32> {
+    let len = samples.len();
+    if !cancelled && len < WHISPER_SAMPLE_RATE && len > 0 {
+        let mut padded = samples;
+        padded.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
+        padded
+    } else {
+        samples
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cancelled_stop_returns_the_audio_as_recorded() {
+        let audio = vec![0.5_f32; 100];
+        assert_eq!(finish_samples(audio.clone(), true), audio);
+    }
+
+    #[test]
+    fn a_short_uncancelled_stop_is_padded_for_the_model() {
+        let padded = finish_samples(vec![0.5_f32; 100], false);
+        assert_eq!(padded.len(), WHISPER_SAMPLE_RATE * 5 / 4);
+        assert!(finish_samples(Vec::new(), false).is_empty());
+    }
 
     // Read only, so running the tests never mutes anything.
     #[cfg(target_os = "macos")]

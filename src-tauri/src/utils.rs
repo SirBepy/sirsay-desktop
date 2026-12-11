@@ -227,7 +227,10 @@ pub fn cancel_current_operation(app: &AppHandle) {
     // Cancel any ongoing recording
     let audio_manager = app.state::<Arc<AudioRecordingManager>>();
     let recording_was_active = audio_manager.is_recording();
-    audio_manager.cancel_recording();
+    // A cancel never throws the audio away: it is kept in History, to be
+    // transcribed on demand, and nothing is pasted.
+    let captured = audio_manager.cancel_recording();
+    crate::actions::keep_cancelled_recording(app, captured, String::new());
 
     // Abandon any live streaming transcription, and stop a transcription
     // already in progress

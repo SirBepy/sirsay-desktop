@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Abbrechen-Tastenkürzel",
-            "description": "Das Tastenkürzel zum Abbrechen der aktuellen Aufnahme."
+            "description": "Optionale Taste zum Abbrechen der laufenden Aufnahme. Standardmäßig aus, weil die Taste während der Aufnahme anderen Apps weggenommen würde. Die Schaltfläche Abbrechen im Overlay funktioniert immer, und eine abgebrochene Aufnahme bleibt im Verlauf."
           },
           "transcribe_with_post_process": {
             "name": "Nachbearbeitungs-Tastenkürzel",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "Tastenkürzel konnte nicht gesetzt werden: {{error}}"
-        }
+        },
+        "notSet": "Nicht festgelegt"
       },
       "language": {
         "title": "Sprache",
@@ -712,6 +713,9 @@
       "transcribing": "Transkribiere...",
       "transcriptionFailed": "Transkription fehlgeschlagen. Du kannst über das Wiederholen-Symbol erneut transkribieren.",
       "notTranscribed": "Nicht transkribiert. Du kannst es über das Wiederholen-Symbol transkribieren.",
+      "cancelled": "Abgebrochen",
+      "cancelledNotTranscribed": "Abgebrochen. Es wurde nichts eingefügt. Mit dem Transkribieren-Symbol erhältst du den Text.",
+      "transcribeCancelled": "Transkribieren",
       "transcribeFile": "Datei transkribieren",
       "mediaFiles": "Audio und Video",
       "fileUnsupported": "Audio aus {{name}} konnte nicht gelesen werden.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Transkribiere...",
     "processing": "Verarbeite...",
-    "loadingModel": "Modell wird geladen..."
+    "loadingModel": "Modell wird geladen...",
+    "cancel": "Abbrechen (die Aufnahme bleibt im Verlauf)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} blockiert möglicherweise 1 Tastenkürzel",

@@ -17,7 +17,8 @@ interface ShortcutInputProps {
 
 /**
  * A binding's shortcut; click to record a new one. Clicking elsewhere cancels;
- * Escape is recorded like any key (Cancel's default is Escape).
+ * Escape is recorded like any key. Cancel ships with no key, so an empty
+ * binding shows as "Not set".
  */
 export const ShortcutInput: React.FC<ShortcutInputProps> = ({
   descriptionMode = "tooltip",
@@ -120,7 +121,9 @@ export const ShortcutInput: React.FC<ShortcutInputProps> = ({
             className="px-2 py-1 text-sm font-semibold bg-wash border border-line-strong hover:bg-logo-primary/10 rounded-md cursor-pointer hover:border-logo-primary"
             onClick={start}
           >
-            {formatKeyCombination(binding.current_binding, osType)}
+            {binding.current_binding
+              ? formatKeyCombination(binding.current_binding, osType)
+              : t("settings.general.shortcut.notSet")}
           </div>
         )}
         <ResetButton

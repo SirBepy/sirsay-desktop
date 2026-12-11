@@ -587,6 +587,77 @@ pub(crate) fn history_text(settings: &AppSettings, transcription: String) -> Str
     }
 }
 
+/// A cancel while still recording keeps the audio only past this length
+/// (0.5 s at 16 kHz): a cancel this soon after starting is a mis-press, and
+/// History should not fill up with empty takes.
+const MIN_KEPT_CANCELLED_SAMPLES: usize = 8_000;
+
+fn should_keep_cancelled(sample_count: usize) -> bool {
+    sample_count >= MIN_KEPT_CANCELLED_SAMPLES
+}
+
+/// A new recording's file name, never one handed out before in this run. The
+/// name is the unix second, so a cancel and the take right after it, inside one
+/// second, would otherwise overwrite each other's audio.
+fn new_recording_file_name() -> String {
+    use std::sync::atomic::AtomicI64;
+    static LAST_SECOND: AtomicI64 = AtomicI64::new(0);
+    let now = chrono::Utc::now().timestamp();
+    let mut last = LAST_SECOND.load(Ordering::Relaxed);
+    loop {
+        let next = now.max(last + 1);
+        match LAST_SECOND.compare_exchange(last, next, Ordering::AcqRel, Ordering::Relaxed) {
+            Ok(_) => return format!("handy-{}.wav", next),
+            Err(seen) => last = seen,
+        }
+    }
+}
+
+/// Records a take the user cancelled in History, with the audio saved beside
+/// it, so it can be transcribed later. Nothing is pasted for it. `text` is
+/// whatever was already transcribed. Runs off the calling thread: a cancel
+/// comes from the overlay or a shortcut, which must not wait on disk.
+pub(crate) fn keep_cancelled_recording(app: &AppHandle, samples: Vec<f32>, text: String) {
+    if !should_keep_cancelled(samples.len()) {
+        debug!(
+            "Cancelled recording of {} samples is too short to keep",
+            samples.len()
+        );
+        return;
+    }
+    let hm = Arc::clone(&app.state::<Arc<HistoryManager>>());
+    let text = history_text(&get_settings(app), text);
+    tauri::async_runtime::spawn_blocking(move || {
+        let file_name = new_recording_file_name();
+        let wav_path = hm.recordings_dir().join(&file_name);
+        let saved = crate::audio_toolkit::save_wav_file(&wav_path, &samples)
+            .and_then(|()| crate::audio_toolkit::verify_wav_file(&wav_path, samples.len()));
+        if let Err(e) = saved {
+            error!("Failed to keep the cancelled recording: {}", e);
+            return;
+        }
+        if let Err(e) = hm.save_cancelled_entry(file_name, text, false) {
+            error!("Failed to save the cancelled recording to History: {}", e);
+        }
+    });
+}
+
+/// Records a cancelled take whose audio is already saved as `file_name`.
+fn keep_saved_cancelled_recording(
+    hm: &HistoryManager,
+    wav_saved: bool,
+    file_name: String,
+    text: String,
+    post_process_requested: bool,
+) {
+    if !wav_saved {
+        return;
+    }
+    if let Err(e) = hm.save_cancelled_entry(file_name, text, post_process_requested) {
+        error!("Failed to save the cancelled recording to History: {}", e);
+    }
+}
+
 pub(crate) async fn process_transcription_output(
     app: &AppHandle,
     transcription: &str,
@@ -918,6 +989,8 @@ impl ShortcutAction for TranscribeAction {
                 if rm.was_cancelled_since(cancel_generation) {
                     debug!("Transcription operation cancelled after recording stop");
                     tm.cancel_stream();
+                    // The audio is the one thing the cancel must not lose.
+                    keep_cancelled_recording(&ah, samples, String::new());
                     utils::hide_recording_overlay(&ah);
                     set_tray_state(&ah, TrayIconState::Idle);
                     return;
@@ -932,7 +1005,7 @@ impl ShortcutAction for TranscribeAction {
                 } else {
                     // Save WAV concurrently with transcription
                     let sample_count = samples.len();
-                    let file_name = format!("handy-{}.wav", chrono::Utc::now().timestamp());
+                    let file_name = new_recording_file_name();
                     let wav_path = hm.recordings_dir().join(&file_name);
                     let wav_path_for_verify = wav_path.clone();
                     let samples_for_wav = samples.clone();
@@ -973,6 +1046,14 @@ impl ShortcutAction for TranscribeAction {
 
                     if rm.was_cancelled_since(cancel_generation) {
                         debug!("Transcription operation cancelled before output handling");
+                        let text = transcription_result.map(|t| t.text).unwrap_or_default();
+                        keep_saved_cancelled_recording(
+                            &hm,
+                            wav_saved,
+                            file_name,
+                            text,
+                            post_process,
+                        );
                         utils::hide_recording_overlay(&ah);
                         set_tray_state(&ah, TrayIconState::Idle);
                         return;
@@ -1009,6 +1090,13 @@ impl ShortcutAction for TranscribeAction {
                             .await
                             else {
                                 debug!("Transcription operation cancelled during output handling");
+                                keep_saved_cancelled_recording(
+                                    &hm,
+                                    wav_saved,
+                                    file_name,
+                                    transcription,
+                                    post_process,
+                                );
                                 utils::hide_recording_overlay(&ah);
                                 set_tray_state(&ah, TrayIconState::Idle);
                                 return;
@@ -1016,6 +1104,13 @@ impl ShortcutAction for TranscribeAction {
 
                             if rm.was_cancelled_since(cancel_generation) {
                                 debug!("Transcription operation cancelled before paste");
+                                keep_saved_cancelled_recording(
+                                    &hm,
+                                    wav_saved,
+                                    file_name,
+                                    transcription,
+                                    post_process,
+                                );
                                 utils::hide_recording_overlay(&ah);
                                 set_tray_state(&ah, TrayIconState::Idle);
                                 return;
@@ -1158,6 +1253,13 @@ impl ShortcutAction for TranscribeAction {
                                 debug!(
                                     "Transcription operation cancelled after transcription error"
                                 );
+                                keep_saved_cancelled_recording(
+                                    &hm,
+                                    wav_saved,
+                                    file_name,
+                                    String::new(),
+                                    post_process,
+                                );
                                 utils::hide_recording_overlay(&ah);
                                 set_tray_state(&ah, TrayIconState::Idle);
                                 return;
@@ -1281,7 +1383,9 @@ mod tests {
         post_process_transcription, should_use_streaming_overlay, strip_invisible_chars,
         strip_think_block, PostProcessOutcome,
     };
+    use super::{new_recording_file_name, should_keep_cancelled, MIN_KEPT_CANCELLED_SAMPLES};
     use crate::settings::{get_default_settings, AppSettings, OverlayStyle};
+    use std::collections::HashSet;
     use std::future;
     use std::io::{Read, Write};
     use std::net::TcpListener;
@@ -1329,6 +1433,19 @@ mod tests {
 
     fn run_post_process(settings: &AppSettings, transcription: &str) -> PostProcessOutcome {
         tauri::async_runtime::block_on(post_process_transcription(settings, transcription))
+    }
+
+    #[test]
+    fn a_mis_press_cancel_is_not_kept_but_a_real_take_is() {
+        assert!(!should_keep_cancelled(0));
+        assert!(!should_keep_cancelled(MIN_KEPT_CANCELLED_SAMPLES - 1));
+        assert!(should_keep_cancelled(MIN_KEPT_CANCELLED_SAMPLES));
+    }
+
+    #[test]
+    fn two_takes_in_one_second_never_share_a_file_name() {
+        let names: HashSet<String> = (0..50).map(|_| new_recording_file_name()).collect();
+        assert_eq!(names.len(), 50);
     }
 
     #[test]

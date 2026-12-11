@@ -118,6 +118,12 @@ fn reconcile_cancel_shortcut(app: &AppHandle) {
         let Some(cancel_binding) = get_settings(app).bindings.get("cancel").cloned() else {
             return;
         };
+        // Unbound: nothing to grab from other apps while recording. Only when
+        // registering: a key still grabbed must be released even if the user
+        // has cleared it since.
+        if requested && cancel_binding_is_unbound(&cancel_binding) {
+            return;
+        }
 
         if requested {
             match register_shortcut(app, cancel_binding) {
@@ -131,6 +137,12 @@ fn reconcile_cancel_shortcut(app: &AppHandle) {
             }
         }
     }
+}
+
+/// Whether Cancel has no key, so the recording must not register one.
+#[cfg(not(target_os = "linux"))]
+fn cancel_binding_is_unbound(binding: &ShortcutBinding) -> bool {
+    binding.current_binding.trim().is_empty()
 }
 
 /// Register a shortcut using the appropriate implementation
@@ -171,8 +183,9 @@ pub fn change_binding(
     id: String,
     binding: String,
 ) -> Result<BindingResponse, String> {
-    // Reject empty bindings — every shortcut should have a value
-    if binding.trim().is_empty() {
+    // Reject empty bindings, except Cancel: it ships unbound, and clearing it
+    // is how a user goes back to cancelling with the overlay button only.
+    if binding.trim().is_empty() && id != "cancel" {
         return Err("Binding cannot be empty".to_string());
     }
 
@@ -1564,6 +1577,17 @@ pub async fn get_available_accelerators(
 mod tests {
     use handy_keys::Hotkey;
     use tauri_plugin_global_shortcut::Shortcut;
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn cancel_with_no_key_is_never_registered() {
+        let mut binding = crate::settings::get_default_settings().bindings["cancel"].clone();
+        assert!(super::cancel_binding_is_unbound(&binding));
+        binding.current_binding = "  ".to_string();
+        assert!(super::cancel_binding_is_unbound(&binding));
+        binding.current_binding = "ctrl+shift+x".to_string();
+        assert!(!super::cancel_binding_is_unbound(&binding));
+    }
 
     #[test]
     fn compound_shortcut_keys_parse_on_both_backends() {

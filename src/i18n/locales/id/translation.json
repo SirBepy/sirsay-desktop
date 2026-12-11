@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Pintasan Batal",
-            "description": "Pintasan keyboard untuk membatalkan perekaman saat ini."
+            "description": "Tombol opsional untuk membatalkan rekaman saat ini. Nonaktif secara bawaan, karena tombol itu akan diambil dari aplikasi lain saat merekam. Tombol Batalkan di overlay selalu berfungsi, dan rekaman yang dibatalkan tetap ada di Riwayat."
           },
           "transcribe_with_post_process": {
             "name": "Pintasan Pascaproses",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "Gagal mengatur pintasan: {{error}}"
-        }
+        },
+        "notSet": "Belum diatur"
       },
       "language": {
         "title": "Bahasa",
@@ -712,6 +713,9 @@
       "transcribing": "Mentranskripsikan...",
       "transcriptionFailed": "Transkripsi gagal. Anda dapat mentranskripsikan ulang menggunakan ikon coba lagi.",
       "notTranscribed": "Belum ditranskripsikan. Anda dapat mentranskripsikannya menggunakan ikon coba lagi.",
+      "cancelled": "Dibatalkan",
+      "cancelledNotTranscribed": "Dibatalkan. Tidak ada yang ditempel. Gunakan ikon transkripsi untuk mendapatkan teksnya.",
+      "transcribeCancelled": "Transkripsikan",
       "transcribeFile": "Transkripsikan File",
       "mediaFiles": "Audio dan video",
       "fileUnsupported": "Tidak dapat membaca audio dari {{name}}.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Mentranskripsikan...",
     "processing": "Memproses...",
-    "loadingModel": "Memuat model..."
+    "loadingModel": "Memuat model...",
+    "cancel": "Batalkan (rekaman tetap ada di Riwayat)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} mungkin memblokir 1 pintasan",

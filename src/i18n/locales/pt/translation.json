@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Atalho de Cancelar",
-            "description": "O atalho de teclado para cancelar a gravação atual."
+            "description": "Tecla opcional para cancelar a gravação atual. Desligada por padrão, porque a tecla seria retirada de outros aplicativos durante a gravação. O botão Cancelar da sobreposição sempre funciona, e uma gravação cancelada fica no Histórico."
           },
           "transcribe_with_post_process": {
             "name": "Tecla de Pós-Processamento",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "Falha ao definir atalho: {{error}}"
-        }
+        },
+        "notSet": "Não definido"
       },
       "language": {
         "title": "Idioma",
@@ -712,6 +713,9 @@
       "transcribing": "Transcrevendo...",
       "transcriptionFailed": "A transcrição falhou. Você pode re-transcrever usando o ícone de tentar novamente.",
       "notTranscribed": "Não transcrito. Você pode transcrevê-lo usando o ícone de tentar novamente.",
+      "cancelled": "Cancelado",
+      "cancelledNotTranscribed": "Cancelado. Nada foi colado. Use o ícone de transcrever para obter o texto.",
+      "transcribeCancelled": "Transcrever",
       "transcribeFile": "Transcrever arquivo",
       "mediaFiles": "Áudio e vídeo",
       "fileUnsupported": "Não foi possível ler o áudio de {{name}}.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Transcrevendo...",
     "processing": "Processando...",
-    "loadingModel": "Carregando modelo..."
+    "loadingModel": "Carregando modelo...",
+    "cancel": "Cancelar (a gravação fica no Histórico)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} pode estar bloqueando 1 atalho",

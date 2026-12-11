@@ -35,14 +35,19 @@ static MIGRATIONS: &[M] = &[
     M::up("ALTER TABLE transcription_history ADD COLUMN post_process_requested BOOLEAN NOT NULL DEFAULT 0;"),
 ];
 
-/// Nullable columns added outside [`MIGRATIONS`]; see
+/// Nullable columns added outside [`MIGRATIONS`], with their SQL type; see
 /// [`HistoryManager::apply_migrations`].
-const ADDED_COLUMNS: &[&str] = &["source_name", "language", "language_source"];
+const ADDED_COLUMNS: &[(&str, &str)] = &[
+    ("source_name", "TEXT"),
+    ("language", "TEXT"),
+    ("language_source", "TEXT"),
+    ("cancelled", "BOOLEAN"),
+];
 
 /// Every column a [`HistoryEntry`] is read from.
 const ENTRY_COLUMNS: &str = "id, file_name, timestamp, saved, title, transcription_text, \
     post_processed_text, post_process_prompt, post_process_requested, source_name, language, \
-    language_source";
+    language_source, cancelled";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 pub struct PaginatedHistory {
@@ -81,6 +86,10 @@ pub struct HistoryEntry {
     pub language: Option<String>,
     /// How that language was chosen; `None` before it was recorded.
     pub language_source: Option<LanguageSource>,
+    /// The take was cancelled while recording or transcribing. Its audio is
+    /// kept so it can be transcribed on demand; a finished transcription
+    /// clears this.
+    pub cancelled: bool,
 }
 
 pub struct HistoryManager {
@@ -94,6 +103,31 @@ fn split_language(language: Option<LanguageDecision>) -> (Option<String>, Option
     match language {
         Some(decision) => (decision.language, Some(decision.source)),
         None => (None, None),
+    }
+}
+
+/// The entry for a cancelled take: it keeps whatever text it had, is never
+/// post-processed on its own, and is not a file.
+fn cancelled_entry(
+    file_name: String,
+    timestamp: i64,
+    transcription_text: String,
+    post_process_requested: bool,
+) -> HistoryEntry {
+    HistoryEntry {
+        id: 0,
+        file_name,
+        timestamp,
+        saved: false,
+        title: String::new(),
+        transcription_text,
+        post_processed_text: None,
+        post_process_prompt: None,
+        post_process_requested,
+        source_name: None,
+        language: None,
+        language_source: None,
+        cancelled: true,
     }
 }
 
@@ -173,10 +207,10 @@ impl HistoryManager {
 
         // Not a migration: a higher user_version makes released builds refuse
         // the database, while an extra nullable column is invisible to them.
-        for column in ADDED_COLUMNS {
+        for (column, sql_type) in ADDED_COLUMNS {
             if !Self::has_column(conn, column)? {
                 conn.execute(
-                    &format!("ALTER TABLE transcription_history ADD COLUMN {column} TEXT"),
+                    &format!("ALTER TABLE transcription_history ADD COLUMN {column} {sql_type}"),
                     [],
                 )?;
                 info!("Added the {column} column to transcription history");
@@ -272,6 +306,8 @@ impl HistoryManager {
                 .get::<_, Option<String>>("language_source")?
                 .as_deref()
                 .and_then(LanguageSource::parse),
+            // NULL for every row written before the column existed.
+            cancelled: row.get::<_, Option<bool>>("cancelled")?.unwrap_or(false),
         })
     }
 
@@ -304,7 +340,29 @@ impl HistoryManager {
             source_name: None,
             language,
             language_source,
+            cancelled: false,
         })?;
+
+        self.cleanup_old_entries()?;
+
+        Ok(entry)
+    }
+
+    /// Save a take the user cancelled. Its audio stays in History so it can be
+    /// transcribed later; `transcription_text` is whatever was already
+    /// transcribed, usually empty. Nothing is pasted for it.
+    pub fn save_cancelled_entry(
+        &self,
+        file_name: String,
+        transcription_text: String,
+        post_process_requested: bool,
+    ) -> Result<HistoryEntry> {
+        let entry = self.insert_entry(cancelled_entry(
+            file_name,
+            Utc::now().timestamp(),
+            transcription_text,
+            post_process_requested,
+        ))?;
 
         self.cleanup_old_entries()?;
 
@@ -328,6 +386,7 @@ impl HistoryManager {
             source_name: Some(source_name),
             language: None,
             language_source: None,
+            cancelled: false,
         })
     }
 
@@ -336,35 +395,7 @@ impl HistoryManager {
         entry.title = self.format_timestamp_title(entry.timestamp);
 
         let conn = self.get_connection()?;
-        conn.execute(
-            "INSERT INTO transcription_history (
-                file_name,
-                timestamp,
-                saved,
-                title,
-                transcription_text,
-                post_processed_text,
-                post_process_prompt,
-                post_process_requested,
-                source_name,
-                language,
-                language_source
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-            params![
-                &entry.file_name,
-                entry.timestamp,
-                entry.saved,
-                &entry.title,
-                &entry.transcription_text,
-                &entry.post_processed_text,
-                &entry.post_process_prompt,
-                entry.post_process_requested,
-                &entry.source_name,
-                &entry.language,
-                entry.language_source.map(LanguageSource::as_str),
-            ],
-        )?;
-        entry.id = conn.last_insert_rowid();
+        Self::insert_row(&conn, &mut entry)?;
 
         debug!("Saved history entry with id {}", entry.id);
 
@@ -380,6 +411,42 @@ impl HistoryManager {
         Ok(entry)
     }
 
+    /// Insert `entry` as a row and set its id.
+    fn insert_row(conn: &Connection, entry: &mut HistoryEntry) -> Result<()> {
+        conn.execute(
+            "INSERT INTO transcription_history (
+                file_name,
+                timestamp,
+                saved,
+                title,
+                transcription_text,
+                post_processed_text,
+                post_process_prompt,
+                post_process_requested,
+                source_name,
+                language,
+                language_source,
+                cancelled
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![
+                &entry.file_name,
+                entry.timestamp,
+                entry.saved,
+                &entry.title,
+                &entry.transcription_text,
+                &entry.post_processed_text,
+                &entry.post_process_prompt,
+                entry.post_process_requested,
+                &entry.source_name,
+                &entry.language,
+                entry.language_source.map(LanguageSource::as_str),
+                entry.cancelled,
+            ],
+        )?;
+        entry.id = conn.last_insert_rowid();
+        Ok(())
+    }
+
     /// Update an existing history entry with new transcription results (used by retry).
     pub fn update_transcription(
         &self,
@@ -389,15 +456,48 @@ impl HistoryManager {
         post_process_prompt: Option<String>,
         language: Option<LanguageDecision>,
     ) -> Result<HistoryEntry> {
-        let (language, language_source) = split_language(language);
         let conn = self.get_connection()?;
+        let entry = Self::write_transcription(
+            &conn,
+            id,
+            transcription_text,
+            post_processed_text,
+            post_process_prompt,
+            language,
+        )?;
+
+        debug!("Updated transcription for history entry {}", id);
+
+        if let Err(e) = (HistoryUpdatePayload::Updated {
+            entry: entry.clone(),
+        })
+        .emit(&self.app_handle)
+        {
+            error!("Failed to emit history-updated event: {}", e);
+        }
+
+        Ok(entry)
+    }
+
+    /// Store a finished transcription on entry `id`. A transcribed entry is
+    /// no longer a cancelled one.
+    fn write_transcription(
+        conn: &Connection,
+        id: i64,
+        transcription_text: String,
+        post_processed_text: Option<String>,
+        post_process_prompt: Option<String>,
+        language: Option<LanguageDecision>,
+    ) -> Result<HistoryEntry> {
+        let (language, language_source) = split_language(language);
         let updated = conn.execute(
             "UPDATE transcription_history
              SET transcription_text = ?1,
                  post_processed_text = ?2,
                  post_process_prompt = ?3,
                  language = ?4,
-                 language_source = ?5
+                 language_source = ?5,
+                 cancelled = 0
              WHERE id = ?6",
             params![
                 transcription_text,
@@ -413,23 +513,11 @@ impl HistoryManager {
             return Err(anyhow!("History entry {} not found", id));
         }
 
-        let entry = conn.query_row(
+        Ok(conn.query_row(
             &format!("SELECT {ENTRY_COLUMNS} FROM transcription_history WHERE id = ?1"),
             params![id],
             Self::map_history_entry,
-        )?;
-
-        debug!("Updated transcription for history entry {}", id);
-
-        if let Err(e) = (HistoryUpdatePayload::Updated {
-            entry: entry.clone(),
-        })
-        .emit(&self.app_handle)
-        {
-            error!("Failed to emit history-updated event: {}", e);
-        }
-
-        Ok(entry)
+        )?)
     }
 
     pub fn cleanup_old_entries(&self) -> Result<()> {
@@ -750,7 +838,8 @@ mod tests {
                 post_process_requested BOOLEAN NOT NULL DEFAULT 0,
                 source_name TEXT,
                 language TEXT,
-                language_source TEXT
+                language_source TEXT,
+                cancelled BOOLEAN
             );",
         )
         .expect("create transcription_history table");
@@ -792,7 +881,7 @@ mod tests {
     fn migrating_adds_columns_without_raising_the_version() {
         let mut conn = Connection::open_in_memory().expect("open in-memory db");
         HistoryManager::apply_migrations(&mut conn).expect("migrate");
-        for column in ADDED_COLUMNS {
+        for (column, _) in ADDED_COLUMNS {
             assert!(HistoryManager::has_column(&conn, column).expect("read table info"));
         }
         assert_eq!(user_version(&conn), MIGRATIONS.len() as i32);
@@ -840,6 +929,52 @@ mod tests {
         assert_eq!(entry.language.as_deref(), Some("de"));
         assert_eq!(entry.language_source, Some(LanguageSource::Detected));
         assert_eq!(latest("from_the_future").language_source, None);
+    }
+
+    #[test]
+    fn rows_from_before_the_cancelled_column_read_as_not_cancelled() {
+        let conn = setup_conn();
+        insert_entry(&conn, 100, "old", None);
+        let entry = HistoryManager::get_latest_entry_with_conn(&conn)
+            .unwrap()
+            .unwrap();
+        assert!(!entry.cancelled);
+    }
+
+    #[test]
+    fn a_cancelled_take_is_stored_with_its_audio_and_flag() {
+        let conn = setup_conn();
+        let mut entry = cancelled_entry("handy-7.wav".to_string(), 7, String::new(), false);
+        HistoryManager::insert_row(&conn, &mut entry).expect("insert cancelled entry");
+
+        let stored = HistoryManager::get_latest_entry_with_conn(&conn)
+            .unwrap()
+            .unwrap();
+        assert!(stored.cancelled);
+        assert_eq!(stored.file_name, "handy-7.wav");
+        assert_eq!(stored.id, entry.id);
+        // Nothing was transcribed, so there is nothing to paste or copy.
+        assert!(stored.transcription_text.is_empty());
+        assert!(stored.source_name.is_none());
+    }
+
+    #[test]
+    fn transcribing_a_cancelled_take_makes_it_an_ordinary_entry() {
+        let conn = setup_conn();
+        let mut entry = cancelled_entry("handy-7.wav".to_string(), 7, String::new(), false);
+        HistoryManager::insert_row(&conn, &mut entry).expect("insert cancelled entry");
+
+        let updated = HistoryManager::write_transcription(
+            &conn,
+            entry.id,
+            "hello there".to_string(),
+            None,
+            None,
+            None,
+        )
+        .expect("write transcription");
+        assert!(!updated.cancelled);
+        assert_eq!(updated.transcription_text, "hello there");
     }
 
     #[test]

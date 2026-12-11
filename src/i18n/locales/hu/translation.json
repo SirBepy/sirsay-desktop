@@ -343,7 +343,7 @@
           },
           "cancel": {
             "name": "Megszakítás billentyűparancsa",
-            "description": "Billentyűparancs az aktuális felvétel megszakításához."
+            "description": "Opcionális billentyű az aktuális felvétel megszakításához. Alapértelmezetten ki van kapcsolva, mert a billentyűt felvétel közben elvennénk a többi alkalmazástól. A fedőréteg Mégse gombja mindig működik, a megszakított felvétel pedig megmarad az Előzményekben."
           },
           "transcribe_with_post_process": {
             "name": "Utófeldolgozás billentyűparancsa",
@@ -352,7 +352,8 @@
         },
         "errors": {
           "set": "A billentyűparancs beállítása sikertelen: {{error}}"
-        }
+        },
+        "notSet": "Nincs beállítva"
       },
       "language": {
         "title": "Nyelv",
@@ -712,6 +713,9 @@
       "transcribing": "Átírás...",
       "transcriptionFailed": "Az átírás sikertelen. Az újrapróbálás ikonnal átírhatod újra.",
       "notTranscribed": "Nincs átírva. Az újrapróbálás ikonnal átírhatod.",
+      "cancelled": "Megszakítva",
+      "cancelledNotTranscribed": "Megszakítva. Semmi sem lett beillesztve. A szöveg megszerzéséhez használd az átírás ikont.",
+      "transcribeCancelled": "Átírás",
       "transcribeFile": "Fájl átírása",
       "mediaFiles": "Hang és videó",
       "fileUnsupported": "Nem sikerült hangot beolvasni innen: {{name}}.",
@@ -988,7 +992,8 @@
   "overlay": {
     "transcribing": "Átírás...",
     "processing": "Feldolgozás...",
-    "loadingModel": "Modell betöltése..."
+    "loadingModel": "Modell betöltése...",
+    "cancel": "Mégse (a felvétel megmarad az Előzményekben)"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} 1 billentyűparancsot blokkolhat",
