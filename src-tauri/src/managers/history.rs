@@ -45,6 +45,11 @@ const ADDED_COLUMNS: &[(&str, &str)] = &[
 ];
 
 /// Every column a [`HistoryEntry`] is read from.
+/// Cancelled takes kept at once, apart from `history_limit`. They are one-off
+/// recordings Joe may want to transcribe soon, not a log, so a small number
+/// is enough and bounds how much audio a habit of cancelling can pile up.
+const MAX_CANCELLED_ENTRIES: usize = 20;
+
 const ENTRY_COLUMNS: &str = "id, file_name, timestamp, saved, title, transcription_text, \
     post_processed_text, post_process_prompt, post_process_requested, source_name, language, \
     language_source, cancelled";
@@ -531,11 +536,13 @@ impl HistoryManager {
             crate::settings::RecordingRetentionPeriod::PreserveLimit => {
                 // Use the old count-based logic with history_limit
                 let limit = crate::settings::get_history_limit(&self.app_handle);
-                self.cleanup_by_count(limit)
+                self.cleanup_by_count(limit)?;
+                self.cleanup_cancelled()
             }
             _ => {
                 // Use time-based logic
-                self.cleanup_by_time(retention_period)
+                self.cleanup_by_time(retention_period)?;
+                self.cleanup_cancelled()
             }
         }
     }
@@ -573,13 +580,47 @@ impl HistoryManager {
     fn cleanup_by_count(&self, limit: usize) -> Result<()> {
         let conn = self.get_connection()?;
 
-        // Unsaved dictations, newest first. Transcribed files are only ever
-        // deleted explicitly, and don't count toward the limit.
+        let entries_to_delete = Self::entries_over_limit(&conn, limit, false)?;
+        let deleted_count = self.delete_entries_and_files(&entries_to_delete)?;
+
+        if deleted_count > 0 {
+            debug!("Cleaned up {} old history entries by count", deleted_count);
+        }
+
+        Ok(())
+    }
+
+    /// Drops the oldest unsaved cancelled takes beyond `MAX_CANCELLED_ENTRIES`,
+    /// with their audio. They have a cap of their own so a run of cancels never
+    /// counts against `history_limit` and pushes real dictations out.
+    fn cleanup_cancelled(&self) -> Result<()> {
+        let conn = self.get_connection()?;
+
+        let entries_to_delete = Self::entries_over_limit(&conn, MAX_CANCELLED_ENTRIES, true)?;
+        let deleted_count = self.delete_entries_and_files(&entries_to_delete)?;
+
+        if deleted_count > 0 {
+            debug!("Cleaned up {} old cancelled recordings", deleted_count);
+        }
+
+        Ok(())
+    }
+
+    /// The unsaved entries beyond the newest `limit`, among cancelled takes
+    /// (`cancelled`) or among dictations (not `cancelled`). Transcribed files
+    /// are only ever deleted explicitly, and don't count.
+    fn entries_over_limit(
+        conn: &Connection,
+        limit: usize,
+        cancelled: bool,
+    ) -> Result<Vec<(i64, String)>> {
         let mut stmt = conn.prepare(
-            "SELECT id, file_name FROM transcription_history WHERE saved = 0 AND source_name IS NULL ORDER BY timestamp DESC"
+            "SELECT id, file_name FROM transcription_history
+             WHERE saved = 0 AND source_name IS NULL AND COALESCE(cancelled, 0) = ?1
+             ORDER BY timestamp DESC, id DESC",
         )?;
 
-        let rows = stmt.query_map([], |row| {
+        let rows = stmt.query_map(params![cancelled], |row| {
             Ok((row.get::<_, i64>("id")?, row.get::<_, String>("file_name")?))
         })?;
 
@@ -587,17 +628,7 @@ impl HistoryManager {
         for row in rows {
             entries.push(row?);
         }
-
-        if entries.len() > limit {
-            let entries_to_delete = &entries[limit..];
-            let deleted_count = self.delete_entries_and_files(entries_to_delete)?;
-
-            if deleted_count > 0 {
-                debug!("Cleaned up {} old history entries by count", deleted_count);
-            }
-        }
-
-        Ok(())
+        Ok(entries.split_off(limit.min(entries.len())))
     }
 
     fn cleanup_by_time(
@@ -1012,6 +1043,44 @@ mod tests {
 
         assert_eq!(entry.timestamp, 100);
         assert_eq!(entry.transcription_text, "completed");
+    }
+
+    fn insert_cancelled(conn: &Connection, timestamp: i64) {
+        let mut entry = cancelled_entry(
+            format!("handy-{timestamp}.wav"),
+            timestamp,
+            String::new(),
+            false,
+        );
+        HistoryManager::insert_row(conn, &mut entry).expect("insert cancelled entry");
+    }
+
+    #[test]
+    fn cancelled_takes_never_count_toward_the_history_limit() {
+        let conn = setup_conn();
+        for ts in 1..=3 {
+            insert_entry(&conn, ts, "dictated", None);
+        }
+        for ts in 100..130 {
+            insert_cancelled(&conn, ts);
+        }
+
+        // Three dictations fit a limit of three, however many cancels follow.
+        let over = HistoryManager::entries_over_limit(&conn, 3, false).unwrap();
+        assert!(over.is_empty());
+    }
+
+    #[test]
+    fn only_the_oldest_cancelled_takes_beyond_the_cap_are_pruned() {
+        let conn = setup_conn();
+        insert_entry(&conn, 1, "dictated", None);
+        for ts in 100..(100 + MAX_CANCELLED_ENTRIES as i64 + 2) {
+            insert_cancelled(&conn, ts);
+        }
+
+        let over = HistoryManager::entries_over_limit(&conn, MAX_CANCELLED_ENTRIES, true).unwrap();
+        let names: Vec<&str> = over.iter().map(|(_, f)| f.as_str()).collect();
+        assert_eq!(names, ["handy-101.wav", "handy-100.wav"]);
     }
 
     #[test]
