@@ -64,10 +64,12 @@ pub fn init_shortcuts(app: &AppHandle) {
 /// Written synchronously by start/stop, so it always holds the latest request.
 static CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
 
-/// Whether the cancel shortcut is actually registered with the backend.
-/// The lock also serializes reconciliation passes.
+/// The cancel binding actually registered with the backend, if any. It is kept
+/// whole because the user can clear or change the binding while it is
+/// registered, and the key to release is the one that was grabbed. The lock
+/// also serializes reconciliation passes.
 #[cfg(not(target_os = "linux"))]
-static CANCEL_REGISTERED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+static CANCEL_REGISTERED: std::sync::Mutex<Option<ShortcutBinding>> = std::sync::Mutex::new(None);
 
 /// Register the cancel shortcut (called when recording starts)
 pub fn register_cancel_shortcut(app: &AppHandle) {
@@ -111,28 +113,26 @@ fn reconcile_cancel_shortcut(app: &AppHandle) {
     {
         let mut registered = CANCEL_REGISTERED.lock().unwrap_or_else(|e| e.into_inner());
         let requested = CANCEL_REQUESTED.load(Ordering::SeqCst);
-        if requested == *registered {
-            return;
-        }
-
-        let Some(cancel_binding) = get_settings(app).bindings.get("cancel").cloned() else {
-            return;
-        };
-        // Unbound: nothing to grab from other apps while recording. Only when
-        // registering: a key still grabbed must be released even if the user
-        // has cleared it since.
-        if requested && cancel_binding_is_unbound(&cancel_binding) {
+        if requested == registered.is_some() {
             return;
         }
 
         if requested {
-            match register_shortcut(app, cancel_binding) {
-                Ok(()) => *registered = true,
+            let Some(cancel_binding) = get_settings(app).bindings.get("cancel").cloned() else {
+                return;
+            };
+            // Unbound: nothing to grab from other apps while recording.
+            if cancel_binding_is_unbound(&cancel_binding) {
+                return;
+            }
+            match register_shortcut(app, cancel_binding.clone()) {
+                Ok(()) => *registered = Some(cancel_binding),
                 Err(e) => error!("Failed to register cancel shortcut: {}", e),
             }
-        } else {
-            match unregister_shortcut(app, cancel_binding) {
-                Ok(()) => *registered = false,
+        } else if let Some(grabbed) = registered.clone() {
+            // Release the key that was grabbed, not whatever the setting says now.
+            match unregister_shortcut(app, grabbed) {
+                Ok(()) => *registered = None,
                 Err(e) => error!("Failed to unregister cancel shortcut: {}", e),
             }
         }

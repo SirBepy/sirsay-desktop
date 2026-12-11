@@ -724,6 +724,7 @@ impl HistoryManager {
             "SELECT {ENTRY_COLUMNS}
              FROM transcription_history
              WHERE transcription_text != '' AND source_name IS NULL
+               AND COALESCE(cancelled, 0) = 0
              ORDER BY timestamp DESC
              LIMIT 1"
         ))?;
@@ -1011,6 +1012,21 @@ mod tests {
 
         assert_eq!(entry.timestamp, 100);
         assert_eq!(entry.transcription_text, "completed");
+    }
+
+    #[test]
+    fn get_latest_completed_entry_skips_cancelled_takes() {
+        let conn = setup_conn();
+        insert_entry(&conn, 100, "dictated", None);
+        let mut cancelled =
+            cancelled_entry("handy-200.wav".to_string(), 200, "partial".into(), false);
+        HistoryManager::insert_row(&conn, &mut cancelled).expect("insert cancelled entry");
+
+        let entry = HistoryManager::get_latest_completed_entry_with_conn(&conn)
+            .expect("fetch latest completed entry")
+            .expect("completed entry exists");
+
+        assert_eq!(entry.transcription_text, "dictated");
     }
 
     #[test]
