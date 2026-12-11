@@ -131,10 +131,12 @@ fn reconcile_cancel_shortcut(app: &AppHandle) {
             }
         } else if let Some(grabbed) = registered.clone() {
             // Release the key that was grabbed, not whatever the setting says now.
-            match unregister_shortcut(app, grabbed) {
-                Ok(()) => *registered = None,
-                Err(e) => error!("Failed to unregister cancel shortcut: {}", e),
+            // Forgotten even when the backend errors (usually: already gone), so
+            // the next recording registers afresh instead of skipping it.
+            if let Err(e) = unregister_shortcut(app, grabbed) {
+                error!("Failed to unregister cancel shortcut: {}", e);
             }
+            *registered = None;
         }
     }
 }
