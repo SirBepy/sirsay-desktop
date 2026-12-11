@@ -44,12 +44,12 @@ const ADDED_COLUMNS: &[(&str, &str)] = &[
     ("cancelled", "BOOLEAN"),
 ];
 
-/// Every column a [`HistoryEntry`] is read from.
 /// Cancelled takes kept at once, apart from `history_limit`. They are one-off
-/// recordings Joe may want to transcribe soon, not a log, so a small number
-/// is enough and bounds how much audio a habit of cancelling can pile up.
+/// recordings the user may want to transcribe soon, not a log, so a small
+/// number is enough and bounds how much audio a habit of cancelling can pile up.
 const MAX_CANCELLED_ENTRIES: usize = 20;
 
+/// Every column a [`HistoryEntry`] is read from.
 const ENTRY_COLUMNS: &str = "id, file_name, timestamp, saved, title, transcription_text, \
     post_processed_text, post_process_prompt, post_process_requested, source_name, language, \
     language_source, cancelled";
@@ -502,6 +502,7 @@ impl HistoryManager {
                  post_process_prompt = ?3,
                  language = ?4,
                  language_source = ?5,
+                 timestamp = CASE WHEN COALESCE(cancelled, 0) = 1 THEN ?7 ELSE timestamp END,
                  cancelled = 0
              WHERE id = ?6",
             params![
@@ -510,7 +511,10 @@ impl HistoryManager {
                 post_process_prompt,
                 language,
                 language_source.map(LanguageSource::as_str),
-                id
+                id,
+                // A take transcribed late joins the dictations as the newest,
+                // so the next dictation's retention does not prune it at once.
+                Utc::now().timestamp()
             ],
         )?;
 
@@ -1007,6 +1011,29 @@ mod tests {
         .expect("write transcription");
         assert!(!updated.cancelled);
         assert_eq!(updated.transcription_text, "hello there");
+        // Old cancel time: it must not rank as the oldest dictation and be
+        // pruned by the next one.
+        assert!(updated.timestamp > 7);
+    }
+
+    #[test]
+    fn retrying_an_ordinary_entry_keeps_its_time() {
+        let conn = setup_conn();
+        insert_entry(&conn, 50, "first try", None);
+        let id: i64 = conn
+            .query_row("SELECT id FROM transcription_history", [], |r| r.get(0))
+            .unwrap();
+
+        let updated = HistoryManager::write_transcription(
+            &conn,
+            id,
+            "second try".to_string(),
+            None,
+            None,
+            None,
+        )
+        .expect("write transcription");
+        assert_eq!(updated.timestamp, 50);
     }
 
     #[test]
