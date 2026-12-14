@@ -127,6 +127,10 @@ windows = { version = "0.61.3", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 winreg = "0.55"
+# WASAPI loopback (a meeting's system audio track): an output device opened as
+# an input. The audio library handy-recorder is built on, at the version it
+# pins, so it adds no new crate; handy-recorder only lists microphones.
+cpal = { package = "handy-cpal", version = "=0.18.2" }
 
 # Whisper backend per Windows arch. x86_64 ships the Vulkan GPU backend and
 # keeps the dynamic-backends posture (loadable per-ISA CPU modules + Vulkan),

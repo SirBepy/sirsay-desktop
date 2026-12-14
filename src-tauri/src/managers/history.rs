@@ -551,6 +551,21 @@ impl HistoryManager {
         }
     }
 
+    /// A meeting's system audio track lives beside its recording but has no
+    /// entry of its own, so it goes with the recording.
+    fn remove_system_track(&self, file_name: &str) {
+        if !crate::managers::meeting::is_meeting_file(file_name) {
+            return;
+        }
+        let track =
+            self.get_audio_file_path(&crate::managers::meeting::system_track_file_name(file_name));
+        if let Err(e) = fs::remove_file(&track) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                error!("Failed to delete system audio {}: {}", track.display(), e);
+            }
+        }
+    }
+
     fn delete_entries_and_files(&self, entries: &[(i64, String)]) -> Result<usize> {
         if entries.is_empty() {
             return Ok(0);
@@ -576,6 +591,7 @@ impl HistoryManager {
                     deleted_count += 1;
                 }
             }
+            self.remove_system_track(file_name);
         }
 
         Ok(deleted_count)
@@ -825,6 +841,7 @@ impl HistoryManager {
                     // Continue with database deletion even if file deletion fails
                 }
             }
+            self.remove_system_track(&entry.file_name);
         }
 
         // Delete from database

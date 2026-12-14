@@ -2,9 +2,11 @@ import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands, events, type MeetingState } from "@/bindings";
 import { notify } from "@/stores/noticeStore";
+import { useSettings } from "../../../hooks/useSettings";
 import { Button } from "../../ui/Button";
 import { SettingContainer } from "../../ui/SettingContainer";
 import { SettingsGroup } from "../../ui/SettingsGroup";
+import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { ShortcutInput } from "../ShortcutInput";
 
 const clock = (totalSeconds: number) => {
@@ -18,6 +20,7 @@ const useMeetingState = () => {
   const [state, setState] = useState<MeetingState>({
     active: false,
     started_at_ms: 0,
+    system_audio: false,
   });
 
   useEffect(() => {
@@ -40,6 +43,8 @@ const useMeetingState = () => {
 export const MeetingSettings: React.FC = () => {
   const { t } = useTranslation();
   const meeting = useMeetingState();
+  const { getSetting, updateSetting, isUpdating } = useSettings();
+  const systemAudio = getSetting("meeting_system_audio") ?? true;
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -93,6 +98,13 @@ export const MeetingSettings: React.FC = () => {
           {meeting.active && (
             <span className="text-sm tabular-nums text-text/70">
               {clock(elapsed)}
+              {/* The track is asked for but missing: say so, so a meeting is
+                  not trusted to hold the other side when it does not. */}
+              {meeting.system_audio
+                ? ` · ${t("settings.meeting.systemAudio.recording")}`
+                : systemAudio
+                  ? ` · ${t("settings.meeting.systemAudio.unavailable")}`
+                  : ""}
             </span>
           )}
           <Button
@@ -107,6 +119,15 @@ export const MeetingSettings: React.FC = () => {
           </Button>
         </div>
       </SettingContainer>
+      <ToggleSwitch
+        checked={systemAudio}
+        onChange={(enabled) => updateSetting("meeting_system_audio", enabled)}
+        isUpdating={isUpdating("meeting_system_audio")}
+        label={t("settings.meeting.systemAudio.label")}
+        description={t("settings.meeting.systemAudio.description")}
+        descriptionMode="tooltip"
+        grouped={true}
+      />
       <SettingContainer
         title={t("settings.meeting.folder.title")}
         description={t("settings.meeting.folder.description")}

@@ -15,8 +15,9 @@ use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
+use std::time::Instant;
 use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
@@ -25,8 +26,11 @@ use crate::audio_toolkit::constants::WHISPER_SAMPLE_RATE;
 use crate::audio_toolkit::VadPolicy;
 use crate::managers::audio::AudioRecordingManager;
 use crate::managers::history::{HistoryEntry, HistoryManager};
+use crate::managers::meeting_loopback::LoopbackTrack;
+use crate::managers::meeting_tracks::SpokenParagraph;
 use crate::managers::transcription::TimedParagraph;
 use crate::managers::transcription_jobs::TranscriptionJobManager;
+use crate::settings::get_settings;
 use crate::tray::{set_tray_state, TrayIconState};
 use crate::utils;
 
@@ -48,6 +52,15 @@ pub fn is_meeting_file(file_name: &str) -> bool {
     file_name.starts_with(MEETING_FILE_PREFIX)
 }
 
+/// The file name of a meeting's system audio track, kept beside its
+/// microphone recording, which is the History entry's file.
+pub fn system_track_file_name(meeting_file_name: &str) -> String {
+    let stem = meeting_file_name
+        .strip_suffix(".wav")
+        .unwrap_or(meeting_file_name);
+    format!("{stem}-system.wav")
+}
+
 /// When the meeting began, from its recording's name (unix milliseconds). The
 /// History entry's own time is when the meeting stopped.
 fn started_at_from_file_name(file_name: &str) -> Option<DateTime<Local>> {
@@ -65,9 +78,11 @@ fn started_at_from_file_name(file_name: &str) -> Option<DateTime<Local>> {
 pub struct MeetingState {
     pub active: bool,
     pub started_at_ms: i64,
+    /// Whether the computer's own audio is recorded too (the Them track).
+    pub system_audio: bool,
 }
 
-enum Msg {
+pub(super) enum Msg {
     Frame(Vec<f32>),
     Finish,
 }
@@ -78,6 +93,9 @@ struct Active {
     started_at: DateTime<Local>,
     tx: Sender<Msg>,
     writer: JoinHandle<Result<u64>>,
+    /// The system audio track, when it is on and could be opened.
+    system: Option<LoopbackTrack>,
+    system_path: PathBuf,
 }
 
 pub struct MeetingManager {
@@ -108,6 +126,7 @@ impl MeetingManager {
             started_at_ms: active
                 .as_ref()
                 .map_or(0, |a| a.started_at.timestamp_millis()),
+            system_audio: active.as_ref().is_some_and(|a| a.system.is_some()),
         }
     }
 
@@ -130,9 +149,14 @@ impl MeetingManager {
         let (tx, rx) = mpsc::channel();
         let writer = spawn_writer(&path, rx)?;
 
+        // The microphone's first frame starts the clock both tracks are timed
+        // against, so a line's time means the same in either.
+        let anchor: Arc<OnceLock<Instant>> = Arc::new(OnceLock::new());
         let on_audio: AudioFrameCallback = {
             let tx = tx.clone();
+            let anchor = Arc::clone(&anchor);
             Arc::new(move |frame: &[f32]| {
+                anchor.get_or_init(Instant::now);
                 // The writer outlives the recording, so a failed send only
                 // means the writer already died (its error shows at stop).
                 let _ = tx.send(Msg::Frame(frame.to_vec()));
@@ -159,6 +183,20 @@ impl MeetingManager {
             }
         };
 
+        // Only the Them track is optional: a meeting is never lost to it.
+        let system_path = hm.get_audio_file_path(&system_track_file_name(&file_name));
+        let system = if get_settings(&self.app).meeting_system_audio {
+            match LoopbackTrack::start(&system_path, Arc::clone(&anchor)) {
+                Ok(track) => Some(track),
+                Err(e) => {
+                    warn!("Recording the meeting without system audio: {e:#}");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
         set_tray_state(&self.app, TrayIconState::Recording);
         utils::show_recording_overlay(&self.app);
         crate::shortcut::register_cancel_shortcut(&self.app);
@@ -178,6 +216,8 @@ impl MeetingManager {
             started_at,
             tx,
             writer,
+            system,
+            system_path,
         });
         drop(active);
         self.emit_state();
@@ -203,6 +243,13 @@ impl MeetingManager {
             .join()
             .map_err(|_| anyhow!("The meeting writer crashed"))
             .and_then(|r| r);
+        // Padded to the microphone's length, so both tracks end together.
+        if let Some(system) = meeting.system {
+            let target = written.as_ref().map_or(0, |&samples| samples);
+            if let Err(e) = system.finish(target) {
+                error!("System audio was not written cleanly: {e:#}");
+            }
+        }
 
         crate::shortcut::unregister_cancel_shortcut(&self.app);
         set_tray_state(&self.app, TrayIconState::Idle);
@@ -229,6 +276,7 @@ impl MeetingManager {
         if samples < MIN_MEETING_SAMPLES {
             debug!("Meeting too short ({samples} samples); not kept");
             remove_file(&meeting.path);
+            remove_file(&meeting.system_path);
             return Ok(None);
         }
 
@@ -275,7 +323,7 @@ fn remove_file(path: &Path) {
 
 /// The writer thread: 16 kHz mono 16-bit PCM, the format History reads back.
 /// Returns how many samples were written.
-fn spawn_writer(path: &Path, rx: Receiver<Msg>) -> Result<JoinHandle<Result<u64>>> {
+pub(super) fn spawn_writer(path: &Path, rx: Receiver<Msg>) -> Result<JoinHandle<Result<u64>>> {
     let spec = WavSpec {
         channels: 1,
         sample_rate: WHISPER_SAMPLE_RATE,
@@ -351,18 +399,35 @@ pub fn timestamped_text(paragraphs: &[TimedParagraph]) -> String {
         .join("\n\n")
 }
 
-/// The transcript file's contents.
+/// [`timestamped_text`] for a meeting with a system audio track: each line
+/// says who spoke it, `[HH:MM:SS] Me: text` or `[HH:MM:SS] Them: text`.
+pub fn labeled_text(paragraphs: &[SpokenParagraph]) -> String {
+    paragraphs
+        .iter()
+        .map(|p| {
+            format!(
+                "[{}] {}: {}",
+                clock(p.start_secs),
+                p.speaker.label(),
+                p.text.trim()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// The transcript file's contents; `body` is the paragraphs, already
+/// rendered.
 pub fn render_markdown(
     title: &str,
     started_at: &DateTime<Local>,
     duration_secs: f64,
-    paragraphs: &[TimedParagraph],
+    body: &str,
 ) -> String {
     format!(
-        "# {title}\n\nStarted: {}\nLength: {}\n\n{}\n",
+        "# {title}\n\nStarted: {}\nLength: {}\n\n{body}\n",
         started_at.format("%Y-%m-%d %H:%M"),
         clock(duration_secs),
-        timestamped_text(paragraphs)
     )
 }
 
@@ -372,7 +437,7 @@ pub fn write_transcript(
     app: &AppHandle,
     entry: &HistoryEntry,
     duration_secs: f64,
-    paragraphs: &[TimedParagraph],
+    body: &str,
 ) -> Result<PathBuf> {
     let dir = meetings_dir(app)?;
     fs::create_dir_all(&dir).with_context(|| format!("Failed to create {}", dir.display()))?;
@@ -384,7 +449,7 @@ pub fn write_transcript(
         .clone()
         .unwrap_or_else(|| meeting_title(&started_at));
     let path = dir.join(format!("{}.md", sanitize_file_stem(&title)));
-    let body = render_markdown(&title, &started_at, duration_secs, paragraphs);
+    let body = render_markdown(&title, &started_at, duration_secs, body);
     // Written aside and renamed, so a crash never leaves half a transcript.
     let partial = path.with_extension("md.partial");
     fs::write(&partial, body).with_context(|| format!("Failed to write {}", partial.display()))?;
@@ -437,16 +502,43 @@ mod tests {
             "Meeting 2026-12-14 15.04",
             &started,
             125.0,
-            &[
+            &timestamped_text(&[
                 paragraph(0.0, "Hello everyone."),
                 paragraph(42.5, " Next topic. "),
-            ],
+            ]),
         );
         assert_eq!(
             md,
             "# Meeting 2026-12-14 15.04\n\nStarted: 2026-12-14 15:04\nLength: 00:02:05\n\n\
              [00:00:00] Hello everyone.\n\n[00:00:42] Next topic.\n"
         );
+    }
+
+    #[test]
+    fn a_two_track_transcript_says_who_spoke_each_line() {
+        use crate::managers::meeting_tracks::{Speaker, SpokenParagraph};
+        let spoken = |start_secs, speaker, text: &str| SpokenParagraph {
+            start_secs,
+            speaker,
+            text: text.to_string(),
+        };
+        assert_eq!(
+            labeled_text(&[
+                spoken(3.0, Speaker::Them, "Hi all."),
+                spoken(61.0, Speaker::Me, " Hello. "),
+            ]),
+            "[00:00:03] Them: Hi all.\n\n[00:01:01] Me: Hello."
+        );
+    }
+
+    #[test]
+    fn the_system_track_sits_beside_its_meeting_recording() {
+        assert_eq!(
+            system_track_file_name("handy-meeting-1765720000000.wav"),
+            "handy-meeting-1765720000000-system.wav"
+        );
+        // Never mistaken for a meeting's start time.
+        assert!(started_at_from_file_name("handy-meeting-1765720000000-system.wav").is_none());
     }
 
     #[test]

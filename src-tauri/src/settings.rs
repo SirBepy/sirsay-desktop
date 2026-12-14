@@ -516,6 +516,11 @@ pub struct AppSettings {
     pub airpods_mode: bool,
     #[serde(default)]
     pub keyboard_implementation: KeyboardImplementation,
+    /// Whether a meeting also records what the computer plays (the other
+    /// people on a call) as a second track, labeled Them. Meeting only:
+    /// dictation never records system audio.
+    #[serde(default = "default_meeting_system_audio")]
+    pub meeting_system_audio: bool,
     #[serde(default = "default_show_tray_icon")]
     pub show_tray_icon: bool,
     #[serde(default = "default_paste_delay_ms")]
@@ -724,6 +729,10 @@ fn default_app_language() -> String {
 }
 
 fn default_show_tray_icon() -> bool {
+    true
+}
+
+fn default_meeting_system_audio() -> bool {
     true
 }
 
@@ -1099,6 +1108,7 @@ pub fn get_default_settings() -> AppSettings {
         lazy_stream_close: false,
         airpods_mode: false,
         keyboard_implementation: KeyboardImplementation::default(),
+        meeting_system_audio: default_meeting_system_audio(),
         show_tray_icon: default_show_tray_icon(),
         paste_delay_ms: default_paste_delay_ms(),
         paste_delay_after_ms: default_paste_delay_after_ms(),

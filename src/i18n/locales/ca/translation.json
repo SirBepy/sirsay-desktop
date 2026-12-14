@@ -410,6 +410,12 @@
         "title": "Meeting transcripts",
         "description": "The folder where finished meeting transcripts are saved as Markdown files.",
         "open": "Open folder"
+      },
+      "systemAudio": {
+        "label": "Record system audio",
+        "description": "Also records what the computer plays, such as the other people on a call, as a second track. The transcript then marks each line Me (your microphone) or Them (the computer's audio). Windows only.",
+        "recording": "recording system audio",
+        "unavailable": "system audio unavailable, recording the microphone only"
       }
     },
     "models": {

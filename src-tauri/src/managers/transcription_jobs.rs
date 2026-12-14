@@ -20,8 +20,9 @@ use crate::actions::{history_text, process_transcription_output};
 use crate::audio_toolkit::{decode_audio_file, read_wav_samples, save_wav_file};
 use crate::managers::history::{HistoryEntry, HistoryManager};
 use crate::managers::meeting;
+use crate::managers::meeting_tracks;
 use crate::managers::transcription::{
-    panic_payload_message, ChunkControl, Transcription, TranscriptionManager,
+    panic_payload_message, ChunkControl, TimedParagraph, Transcription, TranscriptionManager,
 };
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
 use crate::settings::get_settings;
@@ -311,11 +312,18 @@ impl TranscriptionJobManager {
             return Err(anyhow!("Recording has no audio samples"));
         }
 
+        let is_meeting = meeting::is_meeting_file(&entry.file_name);
+        // A meeting may have a second track, the computer's audio.
+        let system_track = is_meeting
+            .then(|| hm.get_audio_file_path(&meeting::system_track_file_name(&entry.file_name)))
+            .filter(|path| path.exists());
+
         let control = Control {
             manager: self,
             entry_id: entry.id,
             cancelled,
             percent: Cell::new(0),
+            stage: Cell::new((0, if system_track.is_some() { 50 } else { 100 })),
         };
         let duration_secs = samples.len() as f64 / 16_000.0;
         let Some((
@@ -329,20 +337,46 @@ impl TranscriptionJobManager {
         else {
             return Ok(JobEnd::Cancelled);
         };
-        if text.is_empty() {
+
+        let them = match &system_track {
+            Some(path) => {
+                control.stage.set((50, 50));
+                match self.transcribe_system_track(&tm, path, &control) {
+                    SystemTrack::Cancelled => return Ok(JobEnd::Cancelled),
+                    SystemTrack::Transcribed(them) => Some(them),
+                    // The microphone's transcript is still worth keeping.
+                    SystemTrack::Failed(e) => {
+                        warn!("The system audio track was not transcribed: {e:#}");
+                        None
+                    }
+                }
+            }
+            None => None,
+        };
+        let them_has_speech = them.as_ref().is_some_and(|(p, _)| !p.is_empty());
+        if text.is_empty() && !them_has_speech {
             return Err(anyhow!("Recording contains no speech"));
         }
         if cancelled.load(Ordering::Acquire) {
             return Ok(JobEnd::Cancelled);
         }
         // A meeting reads with the time of each paragraph, in History and in
-        // its transcript file.
-        let text = if meeting::is_meeting_file(&entry.file_name) {
-            match meeting::write_transcript(&self.app, &entry, duration_secs, &paragraphs) {
+        // its transcript file; with a system audio track, who spoke it too.
+        let text = if is_meeting {
+            let body = match them {
+                Some((them, them_secs)) => meeting::labeled_text(&meeting_tracks::merge(
+                    paragraphs,
+                    duration_secs,
+                    them,
+                    them_secs,
+                )),
+                None => meeting::timestamped_text(&paragraphs),
+            };
+            match meeting::write_transcript(&self.app, &entry, duration_secs, &body) {
                 Ok(path) => info!("Wrote the meeting transcript to {}", path.display()),
                 Err(e) => warn!("Failed to write the meeting transcript: {e:#}"),
             }
-            meeting::timestamped_text(&paragraphs)
+            body
         } else {
             text
         };
@@ -371,6 +405,35 @@ impl TranscriptionJobManager {
     }
 }
 
+/// What transcribing a meeting's system audio track came to.
+enum SystemTrack {
+    /// The paragraphs and the track's length in seconds.
+    Transcribed((Vec<TimedParagraph>, f64)),
+    Cancelled,
+    Failed(anyhow::Error),
+}
+
+impl TranscriptionJobManager {
+    fn transcribe_system_track(
+        &self,
+        tm: &TranscriptionManager,
+        path: &Path,
+        control: &Control,
+    ) -> SystemTrack {
+        let samples = match read_wav_samples(path) {
+            Ok(samples) if !samples.is_empty() => samples,
+            Ok(_) => return SystemTrack::Transcribed((Vec::new(), 0.0)),
+            Err(e) => return SystemTrack::Failed(anyhow!("Failed to load the audio: {e}")),
+        };
+        let secs = samples.len() as f64 / 16_000.0;
+        match tm.transcribe_in_chunks(samples, control) {
+            Ok(Some((_, paragraphs))) => SystemTrack::Transcribed((paragraphs, secs)),
+            Ok(None) => SystemTrack::Cancelled,
+            Err(e) => SystemTrack::Failed(e),
+        }
+    }
+}
+
 /// A cancelled job changes no notices.
 enum JobEnd {
     Finished { post_process_failed: bool },
@@ -396,6 +459,10 @@ struct Control<'a> {
     cancelled: &'a AtomicBool,
     /// The last percent reported; the job starts at 0.
     percent: Cell<u8>,
+    /// Where the pass under way sits in the whole job, as the percent it
+    /// starts at and how many percent it spans: a meeting with two tracks
+    /// runs two passes.
+    stage: Cell<(u8, u8)>,
 }
 
 impl ChunkControl for Control<'_> {
@@ -418,7 +485,8 @@ impl ChunkControl for Control<'_> {
         if self.cancelled.load(Ordering::Acquire) {
             return;
         }
-        let percent = (done * 100 / total.max(1)).min(100) as u8;
+        let (base, span) = self.stage.get();
+        let percent = (usize::from(base) + done * usize::from(span) / total.max(1)).min(100) as u8;
         if self.percent.replace(percent) == percent {
             return;
         }
