@@ -121,6 +121,23 @@ fn disabled_vad_keeps_every_real_sample_and_drops_padding() {
 }
 
 #[test]
+fn a_streaming_only_sink_feeds_every_frame_and_keeps_none() {
+    // A meeting writes its audio to disk as it arrives; RAM must not hold it.
+    let mut h = harness(VadPolicy::Disabled);
+    h.sink = h.sink.streaming_only();
+    h.sink.process_chunk(chunk(&[1.0; FRAME], FRAME));
+    h.sink.process_chunk(chunk(&[2.0; FRAME], FRAME));
+
+    assert_eq!(
+        *h.fed.lock().unwrap(),
+        [[1.0; FRAME], [2.0; FRAME]].concat()
+    );
+    let captured = h.sink.finish();
+    assert!(captured.samples.is_empty());
+    assert!(!captured.input_silent);
+}
+
+#[test]
 fn a_recording_of_only_zeros_is_silent_input() {
     let mut h = harness(VadPolicy::Offline);
     h.sink.process_chunk(chunk(&[0.0; FRAME], FRAME));

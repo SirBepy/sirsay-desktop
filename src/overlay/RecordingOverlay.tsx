@@ -70,6 +70,11 @@ const RecordingOverlay: React.FC = () => {
   const [phase, setPhase] = useState<StreamPhase>("listening");
   const [workKind, setWorkKind] = useState<StreamWorkKind>("transcribing");
   const [elapsed, setElapsed] = useState(0);
+  // A meeting records for hours and never shows live text, so its pill carries
+  // a clock counted from the meeting's own start (unix ms), not from this
+  // overlay's first show.
+  const [meetingStartedAt, setMeetingStartedAt] = useState<number | null>(null);
+  const [meetingNow, setMeetingNow] = useState(() => Date.now());
   // Bumped on each new streaming session so the Live card remounts fresh (replays
   // the pop-in, and never animates in from the previous panel's open size).
   const [session, setSession] = useState(0);
@@ -126,6 +131,13 @@ const RecordingOverlay: React.FC = () => {
         } catch {
           // Keep the previous/default placement if settings can't be read.
         }
+        // A meeting may have started before this window began listening.
+        try {
+          const meeting = await commands.getMeetingState();
+          setMeetingStartedAt(meeting.active ? meeting.started_at_ms : null);
+        } catch {
+          // The clock just stays off if the state can't be read.
+        }
         setState(overlayState);
         if (overlayState === "streaming") {
           setPhase("listening");
@@ -164,6 +176,13 @@ const RecordingOverlay: React.FC = () => {
         });
         smoothedLevelsRef.current = smoothed;
         setLevels(smoothed.slice(0, WAVE_BARS));
+      });
+
+      const unlistenMeeting = await events.meetingState.listen((event) => {
+        setMeetingStartedAt(
+          event.payload.active ? event.payload.started_at_ms : null,
+        );
+        setMeetingNow(Date.now());
       });
 
       const unlistenStream = await events.streamTextEvent.listen((event) => {
@@ -209,6 +228,7 @@ const RecordingOverlay: React.FC = () => {
         unlistenHide();
         unlistenReady();
         unlistenLevel();
+        unlistenMeeting();
         unlistenStream();
         unlistenPhase();
         unlistenModel();
@@ -226,6 +246,12 @@ const RecordingOverlay: React.FC = () => {
     const id = setInterval(() => setElapsed((e) => e + 1), 1000);
     return () => clearInterval(id);
   }, [state, isVisible, captureReady]);
+
+  useEffect(() => {
+    if (meetingStartedAt === null || !isVisible) return;
+    const id = setInterval(() => setMeetingNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [meetingStartedAt, isVisible]);
 
   // Stick to the bottom as text streams in — but only while pinned, so a user who
   // has scrolled up to read history isn't yanked back down by the next chunk.
@@ -275,6 +301,16 @@ const RecordingOverlay: React.FC = () => {
   const fmtTime = (s: number) =>
     `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
+  // Hours only once a meeting has run that long.
+  const fmtMeetingTime = (s: number) =>
+    s < 3600
+      ? fmtTime(s)
+      : `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const meetingSeconds =
+    meetingStartedAt === null
+      ? null
+      : Math.max(0, Math.floor((meetingNow - meetingStartedAt) / 1000));
+
   const transcribingLabel = modelLoading
     ? t("overlay.loadingModel")
     : t("overlay.transcribing");
@@ -320,7 +356,13 @@ const RecordingOverlay: React.FC = () => {
       </div>
       {waveform}
       <div className="sbase-r">
-        {showTimer && <span className="stimer">{fmtTime(elapsed)}</span>}
+        {showTimer && (
+          <span className="stimer">
+            {meetingSeconds === null
+              ? fmtTime(elapsed)
+              : fmtMeetingTime(meetingSeconds)}
+          </span>
+        )}
         {showCancel && cancelBtn}
       </div>
     </div>
@@ -444,7 +486,9 @@ const RecordingOverlay: React.FC = () => {
     >
       {noticeProbe}
       <div
-        className={`scard compact ${working && isVisible ? "cworking" : ""} ${noticeClass}`}
+        className={`scard compact ${working && isVisible ? "cworking" : ""} ${
+          meetingSeconds !== null && !working ? "meeting" : ""
+        } ${noticeClass}`}
         style={shownNotice ? { width: noticeWidth } : undefined}
         onClick={dismissNotice}
       >
@@ -452,7 +496,7 @@ const RecordingOverlay: React.FC = () => {
           ? noticeRow
           : working
             ? workingRow(workLabel, true)
-            : listeningRow(false, true)}
+            : listeningRow(meetingSeconds !== null, true)}
       </div>
     </div>
   );

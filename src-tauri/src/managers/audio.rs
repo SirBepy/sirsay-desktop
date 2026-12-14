@@ -1141,6 +1141,27 @@ impl AudioRecordingManager {
         binding_id: &str,
         vad_policy: VadPolicy,
     ) -> Result<RecordingReadiness, anyhow::Error> {
+        self.try_start_recording_with(binding_id, vad_policy, None)
+    }
+
+    /// A recording whose frames go to `sink_audio` instead of the live
+    /// transcription stream, and are not kept in memory: a meeting streams
+    /// them to disk, since hours of audio must not sit in RAM.
+    pub fn try_start_streaming_recording(
+        &self,
+        binding_id: &str,
+        vad_policy: VadPolicy,
+        sink_audio: AudioFrameCallback,
+    ) -> Result<RecordingReadiness, anyhow::Error> {
+        self.try_start_recording_with(binding_id, vad_policy, Some(sink_audio))
+    }
+
+    fn try_start_recording_with(
+        &self,
+        binding_id: &str,
+        vad_policy: VadPolicy,
+        sink_audio: Option<AudioFrameCallback>,
+    ) -> Result<RecordingReadiness, anyhow::Error> {
         let mut state = self.state.lock().unwrap();
         if !matches!(*state, RecordingState::Idle) {
             return Err(anyhow::anyhow!("Already recording"));
@@ -1164,13 +1185,21 @@ impl AudioRecordingManager {
             }
 
             let (ready_tx, receiver) = mpsc::channel();
+            let streaming_only = sink_audio.is_some();
             let sink = CaptureSink::new(
                 self.lend_vad()?,
                 vad_policy,
                 Arc::clone(&self.on_levels),
-                Arc::clone(&self.on_audio),
+                sink_audio
+                    .as_ref()
+                    .map_or_else(|| Arc::clone(&self.on_audio), Arc::clone),
                 ready_tx,
             );
+            let sink = if streaming_only {
+                sink.streaming_only()
+            } else {
+                sink
+            };
 
             let recorder = self.recorder.lock().unwrap();
             let Some(microphone) = recorder.as_ref() else {

@@ -348,6 +348,10 @@
           "transcribe_with_post_process": {
             "name": "Nachbearbeitungs-Tastenkürzel",
             "description": "Optional: Ein dediziertes Tastenkürzel, das immer die KI-Nachbearbeitung auf deine Transkription anwendet."
+          },
+          "meeting": {
+            "name": "Meeting Shortcut",
+            "description": "Press once to start recording a whole meeting, and again to stop. Nothing is typed into the app you are using; the transcript is saved as a file and in History."
           }
         },
         "errors": {
@@ -390,6 +394,22 @@
           "push_to_talk": "Nimmt auf, solange die Tastenkombination gedrückt bleibt",
           "toggle": "Tastenkombination antippen, um die Aufnahme zu starten, erneut antippen zum Stoppen"
         }
+      }
+    },
+    "meeting": {
+      "title": "Meeting",
+      "start": "Start meeting",
+      "stop": "Stop meeting",
+      "failed": "Couldn't start or stop the meeting",
+      "openFolderFailed": "Couldn't open the meetings folder",
+      "record": {
+        "title": "Record a meeting",
+        "description": "Records the microphone for as long as you need and never types anything. When you stop, the transcript is saved as a file with times and added to History."
+      },
+      "folder": {
+        "title": "Meeting transcripts",
+        "description": "The folder where finished meeting transcripts are saved as Markdown files.",
+        "open": "Open folder"
       }
     },
     "models": {

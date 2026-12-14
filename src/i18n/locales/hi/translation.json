@@ -348,6 +348,10 @@
           "transcribe_with_post_process": {
             "name": "पोस्ट-प्रोसेसिंग हॉटकी",
             "description": "वैकल्पिक: एक अलग हॉटकी जो आपके ट्रांसक्रिप्शन पर हमेशा AI पोस्ट-प्रोसेसिंग लागू करती है."
+          },
+          "meeting": {
+            "name": "Meeting Shortcut",
+            "description": "Press once to start recording a whole meeting, and again to stop. Nothing is typed into the app you are using; the transcript is saved as a file and in History."
           }
         },
         "errors": {
@@ -390,6 +394,22 @@
           "push_to_talk": "जब तक आप शॉर्टकट दबाए रखते हैं, रिकॉर्डिंग होती है",
           "toggle": "रिकॉर्डिंग शुरू करने के लिए शॉर्टकट टैप करें, रोकने के लिए फिर से टैप करें"
         }
+      }
+    },
+    "meeting": {
+      "title": "Meeting",
+      "start": "Start meeting",
+      "stop": "Stop meeting",
+      "failed": "Couldn't start or stop the meeting",
+      "openFolderFailed": "Couldn't open the meetings folder",
+      "record": {
+        "title": "Record a meeting",
+        "description": "Records the microphone for as long as you need and never types anything. When you stop, the transcript is saved as a file with times and added to History."
+      },
+      "folder": {
+        "title": "Meeting transcripts",
+        "description": "The folder where finished meeting transcripts are saved as Markdown files.",
+        "open": "Open folder"
       }
     },
     "models": {

@@ -348,6 +348,10 @@
           "transcribe_with_post_process": {
             "name": "Pintasan Pascaproses",
             "description": "Opsional: pintasan khusus yang selalu menerapkan pascaproses AI pada transkripsi Anda."
+          },
+          "meeting": {
+            "name": "Meeting Shortcut",
+            "description": "Press once to start recording a whole meeting, and again to stop. Nothing is typed into the app you are using; the transcript is saved as a file and in History."
           }
         },
         "errors": {
@@ -390,6 +394,22 @@
           "push_to_talk": "Merekam selama Anda menahan pintasan",
           "toggle": "Ketuk pintasan untuk mulai merekam, lalu ketuk lagi untuk berhenti"
         }
+      }
+    },
+    "meeting": {
+      "title": "Meeting",
+      "start": "Start meeting",
+      "stop": "Stop meeting",
+      "failed": "Couldn't start or stop the meeting",
+      "openFolderFailed": "Couldn't open the meetings folder",
+      "record": {
+        "title": "Record a meeting",
+        "description": "Records the microphone for as long as you need and never types anything. When you stop, the transcript is saved as a file with times and added to History."
+      },
+      "folder": {
+        "title": "Meeting transcripts",
+        "description": "The folder where finished meeting transcripts are saved as Markdown files.",
+        "open": "Open folder"
       }
     },
     "models": {

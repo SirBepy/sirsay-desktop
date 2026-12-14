@@ -348,6 +348,10 @@
           "transcribe_with_post_process": {
             "name": "후처리 단축키",
             "description": "선택 사항: 항상 AI 후처리를 적용하는 전용 단축키입니다."
+          },
+          "meeting": {
+            "name": "Meeting Shortcut",
+            "description": "Press once to start recording a whole meeting, and again to stop. Nothing is typed into the app you are using; the transcript is saved as a file and in History."
           }
         },
         "errors": {
@@ -390,6 +394,22 @@
           "push_to_talk": "단축키를 누르고 있는 동안 녹음합니다",
           "toggle": "단축키를 탭하면 녹음을 시작하고, 다시 탭하면 중지합니다"
         }
+      }
+    },
+    "meeting": {
+      "title": "Meeting",
+      "start": "Start meeting",
+      "stop": "Stop meeting",
+      "failed": "Couldn't start or stop the meeting",
+      "openFolderFailed": "Couldn't open the meetings folder",
+      "record": {
+        "title": "Record a meeting",
+        "description": "Records the microphone for as long as you need and never types anything. When you stop, the transcript is saved as a file with times and added to History."
+      },
+      "folder": {
+        "title": "Meeting transcripts",
+        "description": "The folder where finished meeting transcripts are saved as Markdown files.",
+        "open": "Open folder"
       }
     },
     "models": {

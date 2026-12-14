@@ -1,5 +1,6 @@
 use crate::actions::ACTION_MAP;
 use crate::managers::audio::AudioRecordingManager;
+use crate::managers::meeting::MeetingManager;
 use crate::settings::ShortcutActivation;
 use log::{debug, error, warn};
 use serde::{Deserialize, Serialize};
@@ -761,6 +762,14 @@ fn start(app: &AppHandle, binding_id: &str, hotkey_string: &str) -> bool {
         warn!("No action in ACTION_MAP for '{binding_id}'");
         return false;
     };
+    // A meeting owns the microphone; its stop key or button ends it.
+    if app
+        .try_state::<Arc<MeetingManager>>()
+        .is_some_and(|m| m.is_active())
+    {
+        warn!("Not starting '{binding_id}': a meeting is recording");
+        return false;
+    }
     action.start(app, binding_id, hotkey_string);
     let recording = app
         .try_state::<Arc<AudioRecordingManager>>()

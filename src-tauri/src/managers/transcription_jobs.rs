@@ -19,6 +19,7 @@ use tauri_specta::Event;
 use crate::actions::{history_text, process_transcription_output};
 use crate::audio_toolkit::{decode_audio_file, read_wav_samples, save_wav_file};
 use crate::managers::history::{HistoryEntry, HistoryManager};
+use crate::managers::meeting;
 use crate::managers::transcription::{
     panic_payload_message, ChunkControl, Transcription, TranscriptionManager,
 };
@@ -316,11 +317,15 @@ impl TranscriptionJobManager {
             cancelled,
             percent: Cell::new(0),
         };
-        let Some(Transcription {
-            text,
-            filtered,
-            language,
-        }) = tm.transcribe_in_chunks(samples, &control)?
+        let duration_secs = samples.len() as f64 / 16_000.0;
+        let Some((
+            Transcription {
+                text,
+                filtered,
+                language,
+            },
+            paragraphs,
+        )) = tm.transcribe_in_chunks(samples, &control)?
         else {
             return Ok(JobEnd::Cancelled);
         };
@@ -330,6 +335,17 @@ impl TranscriptionJobManager {
         if cancelled.load(Ordering::Acquire) {
             return Ok(JobEnd::Cancelled);
         }
+        // A meeting reads with the time of each paragraph, in History and in
+        // its transcript file.
+        let text = if meeting::is_meeting_file(&entry.file_name) {
+            match meeting::write_transcript(&self.app, &entry, duration_secs, &paragraphs) {
+                Ok(path) => info!("Wrote the meeting transcript to {}", path.display()),
+                Err(e) => warn!("Failed to write the meeting transcript: {e:#}"),
+            }
+            meeting::timestamped_text(&paragraphs)
+        } else {
+            text
+        };
 
         let processed = tauri::async_runtime::block_on(process_transcription_output(
             &self.app,

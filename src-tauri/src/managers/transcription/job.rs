@@ -32,22 +32,34 @@ pub trait ChunkControl {
     fn progress(&self, done: usize, total: usize);
 }
 
+/// One chunk's text and where its audio starts, for a transcript with times.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimedParagraph {
+    pub start_secs: f64,
+    pub text: String,
+}
+
 impl TranscriptionManager {
     /// Transcribe `audio` chunk by chunk with the selected model, one
-    /// paragraph per chunk. `None` if `control` stopped it.
+    /// paragraph per chunk, each with the time its chunk starts in `audio`
+    /// (chunks are contiguous, so one starts where the one before it ends).
+    /// `None` if `control` stopped it.
     pub fn transcribe_in_chunks(
         &self,
         audio: Vec<f32>,
         control: &dyn ChunkControl,
-    ) -> Result<Option<Transcription>> {
+    ) -> Result<Option<(Transcription, Vec<TimedParagraph>)>> {
         let started = Instant::now();
         let total = audio.len();
         if total == 0 {
-            return Ok(Some(Transcription {
-                text: String::new(),
-                filtered: false,
-                language: None,
-            }));
+            return Ok(Some((
+                Transcription {
+                    text: String::new(),
+                    filtered: false,
+                    language: None,
+                },
+                Vec::new(),
+            )));
         }
 
         self.touch_activity();
@@ -65,7 +77,8 @@ impl TranscriptionManager {
         let mut chunker = Chunker::new(Box::new(move || create_detector(backend, &app_handle)));
         let mut pieces = audio.chunks(FEED_SAMPLES);
 
-        let mut transcripts: Vec<Transcript> = Vec::new();
+        // Each transcript with the sample its chunk starts at.
+        let mut transcripts: Vec<(usize, Transcript)> = Vec::new();
         let mut done = 0;
         control.progress(done, total);
         loop {
@@ -96,7 +109,7 @@ impl TranscriptionManager {
                         Err(e) => return Err(engine_error(e)),
                     }
                 };
-                transcripts.push(transcript);
+                transcripts.push((done, transcript));
                 done += len;
                 control.progress(done, total);
             }
@@ -106,11 +119,13 @@ impl TranscriptionManager {
         }
 
         debug!("Transcribed {} chunks in the background", transcripts.len());
+        let (starts, transcripts): (Vec<usize>, Vec<Transcript>) = transcripts.into_iter().unzip();
         let language = setup.spoken_language(agreed_language(&transcripts).as_deref());
         let mut filtered = false;
-        let paragraphs: Vec<String> = transcripts
+        let paragraphs: Vec<TimedParagraph> = starts
             .into_iter()
-            .map(|t| {
+            .zip(transcripts)
+            .map(|(start, t)| {
                 let output_language = setup.output_language(&settings, t.language);
                 let cleaned = clean_transcription_text(
                     t.text,
@@ -120,9 +135,12 @@ impl TranscriptionManager {
                     &setup.languages,
                 );
                 filtered |= cleaned.filtered;
-                cleaned.text
+                TimedParagraph {
+                    start_secs: start as f64 / 16_000.0,
+                    text: cleaned.text,
+                }
             })
-            .filter(|p| !p.trim().is_empty())
+            .filter(|p| !p.text.trim().is_empty())
             .collect();
 
         let elapsed_secs = started.elapsed().as_secs_f64();
@@ -134,10 +152,18 @@ impl TranscriptionManager {
             elapsed_secs,
             real_time_factor(audio_secs, elapsed_secs)
         );
-        Ok(Some(Transcription {
-            text: paragraphs.join("\n\n"),
-            filtered,
-            language: Some(language),
-        }))
+        let text = paragraphs
+            .iter()
+            .map(|p| p.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        Ok(Some((
+            Transcription {
+                text,
+                filtered,
+                language: Some(language),
+            },
+            paragraphs,
+        )))
     }
 }

@@ -348,6 +348,10 @@
           "transcribe_with_post_process": {
             "name": "后处理快捷键",
             "description": "可选：一个专用快捷键，始终对您的转录应用 AI 后处理。"
+          },
+          "meeting": {
+            "name": "Meeting Shortcut",
+            "description": "Press once to start recording a whole meeting, and again to stop. Nothing is typed into the app you are using; the transcript is saved as a file and in History."
           }
         },
         "errors": {
@@ -390,6 +394,22 @@
           "push_to_talk": "按住快捷键期间录音",
           "toggle": "轻按快捷键开始录音，再次轻按停止"
         }
+      }
+    },
+    "meeting": {
+      "title": "Meeting",
+      "start": "Start meeting",
+      "stop": "Stop meeting",
+      "failed": "Couldn't start or stop the meeting",
+      "openFolderFailed": "Couldn't open the meetings folder",
+      "record": {
+        "title": "Record a meeting",
+        "description": "Records the microphone for as long as you need and never types anything. When you stop, the transcript is saved as a file with times and added to History."
+      },
+      "folder": {
+        "title": "Meeting transcripts",
+        "description": "The folder where finished meeting transcripts are saved as Markdown files.",
+        "open": "Open folder"
       }
     },
     "models": {

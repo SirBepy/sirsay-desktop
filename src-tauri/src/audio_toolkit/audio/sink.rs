@@ -91,6 +91,9 @@ pub struct CaptureSink {
     /// counts; readiness is not speech.
     ready: Option<mpsc::Sender<()>>,
     samples: Vec<f32>,
+    /// Keep the audio in `samples`. A meeting streams every frame to disk
+    /// through `on_audio` instead, because hours of audio must not sit in RAM.
+    retain: bool,
     heard_sound: bool,
 }
 
@@ -127,8 +130,16 @@ impl CaptureSink {
             on_audio,
             ready: Some(ready),
             samples: Vec::new(),
+            retain: true,
             heard_sound: false,
         }
+    }
+
+    /// Hands every frame to `on_audio` and keeps none: `finish` returns no
+    /// samples.
+    pub fn streaming_only(mut self) -> Self {
+        self.retain = false;
+        self
     }
 
     /// The detector, from a sink that never recorded (its start failed).
@@ -163,8 +174,10 @@ impl CaptureSink {
         }
     }
 
-    fn emit(samples: &mut Vec<f32>, on_audio: &AudioFrameCallback, frame: &[f32]) {
-        samples.extend_from_slice(frame);
+    fn emit(samples: &mut Vec<f32>, retain: bool, on_audio: &AudioFrameCallback, frame: &[f32]) {
+        if retain {
+            samples.extend_from_slice(frame);
+        }
         on_audio(frame);
     }
 }
@@ -185,7 +198,7 @@ impl Sink for CaptureSink {
         }
 
         if self.policy == VadPolicy::Disabled {
-            Self::emit(&mut self.samples, &self.on_audio, real);
+            Self::emit(&mut self.samples, self.retain, &self.on_audio, real);
             return;
         }
 
@@ -197,7 +210,9 @@ impl Sink for CaptureSink {
             .push_frame(chunk.samples)
             .unwrap_or(VadFrame::Speech(chunk.samples))
         {
-            VadFrame::Speech(frame) => Self::emit(&mut self.samples, &self.on_audio, frame),
+            VadFrame::Speech(frame) => {
+                Self::emit(&mut self.samples, self.retain, &self.on_audio, frame)
+            }
             VadFrame::Noise => {}
         }
     }

@@ -5,6 +5,7 @@ use crate::audio_toolkit::remove_em_dashes;
 use crate::audio_toolkit::VadPolicy;
 use crate::managers::audio::{recording_notice_code, AudioRecordingManager};
 use crate::managers::history::HistoryManager;
+use crate::managers::meeting::{MeetingManager, MEETING_BINDING_ID};
 use crate::managers::model::ModelManager;
 use crate::managers::transcription::policy::{live_decode, LiveDecode, ModelTraits};
 use crate::managers::transcription::StreamWorkKind;
@@ -1329,6 +1330,32 @@ impl ShortcutAction for CancelAction {
     }
 }
 
+// Meeting Action: one press starts a meeting, the next stops it. Never pastes.
+struct MeetingAction;
+
+impl ShortcutAction for MeetingAction {
+    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        let manager = Arc::clone(&app.state::<Arc<MeetingManager>>());
+        let app = app.clone();
+        // Opening the microphone and closing the file take a moment; the
+        // shortcut thread must not wait for them.
+        std::thread::spawn(move || {
+            if let Err(e) = manager.toggle() {
+                warn!("Meeting shortcut failed: {e:#}");
+                notices::raise(
+                    &app,
+                    Notice::new(recording_notice_code(&e), NoticeSource::Dictation)
+                        .with_detail(format!("{e:#}")),
+                );
+            }
+        });
+    }
+
+    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        // The key release does nothing: the next press stops the meeting.
+    }
+}
+
 // Test Action
 struct TestAction;
 
@@ -1364,6 +1391,10 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
     map.insert(
         "transcribe_with_post_process".to_string(),
         Arc::new(TranscribeAction { post_process: true }) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
+        MEETING_BINDING_ID.to_string(),
+        Arc::new(MeetingAction) as Arc<dyn ShortcutAction>,
     );
     map.insert(
         "cancel".to_string(),

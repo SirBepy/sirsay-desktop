@@ -177,7 +177,8 @@
   animation: none;
   width: var(--ov-rest-w);
 }
-.scard.compact.cworking {
+.scard.compact.cworking,
+.scard.compact.meeting {
   width: var(--ov-work-w);
 }
 
@@ -361,7 +362,8 @@
   opacity: 0;
   transition: opacity 240ms ease 80ms;
 }
-.scard.open .stimer {
+.scard.open .stimer,
+.scard.compact.meeting .stimer {
   opacity: 1;
 }
 

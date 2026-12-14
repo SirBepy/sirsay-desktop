@@ -221,6 +221,21 @@ unsafe fn process_integrity_level(
 pub fn cancel_current_operation(app: &AppHandle) {
     info!("Initiating operation cancellation...");
 
+    // A meeting is never thrown away, and the cancel button must not leave it
+    // recording: it ends the meeting and keeps it, like its stop button.
+    if let Some(meeting) = app
+        .try_state::<Arc<crate::managers::meeting::MeetingManager>>()
+        .filter(|m| m.is_active())
+    {
+        let meeting = Arc::clone(&meeting);
+        std::thread::spawn(move || {
+            if let Err(e) = meeting.stop() {
+                log::error!("Failed to stop the meeting: {e:#}");
+            }
+        });
+        return;
+    }
+
     // Unregister the cancel shortcut asynchronously
     shortcut::unregister_cancel_shortcut(app);
 
