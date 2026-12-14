@@ -139,6 +139,9 @@ impl MeetingManager {
             })
         };
 
+        // Set before the mic opens (which can take seconds) so a cancel that
+        // lands meanwhile stops the meeting instead of the dictation path.
+        self.recording.store(true, Ordering::SeqCst);
         // No VAD at capture: the whole meeting goes to disk, and the chunker
         // finds the pauses when the audio is transcribed.
         let readiness = match rm.try_start_streaming_recording(
@@ -148,6 +151,7 @@ impl MeetingManager {
         ) {
             Ok(readiness) => readiness,
             Err(e) => {
+                self.recording.store(false, Ordering::SeqCst);
                 let _ = tx.send(Msg::Finish);
                 let _ = writer.join();
                 remove_file(&path);
@@ -175,7 +179,6 @@ impl MeetingManager {
             tx,
             writer,
         });
-        self.recording.store(true, Ordering::SeqCst);
         drop(active);
         self.emit_state();
         info!("Meeting recording started");
@@ -211,9 +214,16 @@ impl MeetingManager {
             Err(e) => {
                 // What reached the disk is still kept below when readable.
                 error!("Meeting audio was not written cleanly: {e:#}");
-                hound::WavReader::open(&meeting.path)
-                    .map(|r| u64::from(r.len()))
-                    .unwrap_or(0)
+                match hound::WavReader::open(&meeting.path) {
+                    Ok(r) => u64::from(r.len()),
+                    // An unreadable file is kept: it may still hold audio.
+                    Err(_) => {
+                        return Err(e.context(format!(
+                            "The meeting audio could not be finalized; the file is kept at {}",
+                            meeting.path.display()
+                        )))
+                    }
+                }
             }
         };
         if samples < MIN_MEETING_SAMPLES {
