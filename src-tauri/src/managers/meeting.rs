@@ -360,7 +360,8 @@ fn write_frames(wav: &mut WavWriter<BufWriter<fs::File>>, rx: Receiver<Msg>) -> 
         if result.is_err() {
             continue;
         }
-        let mut write = |block: &[f32]| {
+        // Returns whether the file is still writable.
+        let mut write = |block: &[f32]| -> bool {
             for sample in block {
                 let pcm = (sample * f32::from(i16::MAX)) as i16;
                 if let Err(e) = wav.write_sample(pcm) {
@@ -376,11 +377,13 @@ fn write_frames(wav: &mut WavWriter<BufWriter<fs::File>>, rx: Receiver<Msg>) -> 
                     result = Err(e.into());
                 }
             }
+            result.is_ok()
         };
-        write(&frame);
-        while silence > 0 {
+        let mut writable = write(&frame);
+        // After an error the rest of a long silence is not attempted.
+        while silence > 0 && writable {
             let block = silence.min(SILENCE_BLOCK_SAMPLES);
-            write(&silence_block[..block]);
+            writable = write(&silence_block[..block]);
             silence -= block;
         }
     }
