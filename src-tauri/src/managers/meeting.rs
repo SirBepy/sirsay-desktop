@@ -48,6 +48,9 @@ const MIN_MEETING_SAMPLES: u64 = WHISPER_SAMPLE_RATE as u64;
 /// WAV is still readable up to the last checkpoint.
 const CHECKPOINT_SAMPLES: u64 = 10 * WHISPER_SAMPLE_RATE as u64;
 
+/// Silence is written in blocks of this many samples (one second).
+const SILENCE_BLOCK_SAMPLES: usize = WHISPER_SAMPLE_RATE as usize;
+
 pub fn is_meeting_file(file_name: &str) -> bool {
     file_name.starts_with(MEETING_FILE_PREFIX)
 }
@@ -84,6 +87,9 @@ pub struct MeetingState {
 
 pub(super) enum Msg {
     Frame(Vec<f32>),
+    /// This many samples of silence, written by the writer itself so a long
+    /// quiet stretch never sits in the channel as one huge buffer.
+    Silence(usize),
     Finish,
 }
 
@@ -342,26 +348,40 @@ fn write_frames(wav: &mut WavWriter<BufWriter<fs::File>>, rx: Receiver<Msg>) -> 
     let mut written: u64 = 0;
     let mut since_checkpoint: u64 = 0;
     let mut result: Result<()> = Ok(());
-    while let Ok(Msg::Frame(frame)) = rx.recv() {
+    let silence_block = vec![0.0f32; SILENCE_BLOCK_SAMPLES];
+    loop {
+        let (frame, mut silence): (Vec<f32>, usize) = match rx.recv() {
+            Ok(Msg::Frame(frame)) => (frame, 0),
+            Ok(Msg::Silence(samples)) => (Vec::new(), samples),
+            Ok(Msg::Finish) | Err(_) => break,
+        };
         // After a write error the frames are dropped but still drained, so
         // the recording callback never backs up.
         if result.is_err() {
             continue;
         }
-        for sample in &frame {
-            let pcm = (sample * f32::from(i16::MAX)) as i16;
-            if let Err(e) = wav.write_sample(pcm) {
-                result = Err(e.into());
-                break;
+        let mut write = |block: &[f32]| {
+            for sample in block {
+                let pcm = (sample * f32::from(i16::MAX)) as i16;
+                if let Err(e) = wav.write_sample(pcm) {
+                    result = Err(e.into());
+                    break;
+                }
             }
-        }
-        written += frame.len() as u64;
-        since_checkpoint += frame.len() as u64;
-        if result.is_ok() && since_checkpoint >= CHECKPOINT_SAMPLES {
-            since_checkpoint = 0;
-            if let Err(e) = wav.flush() {
-                result = Err(e.into());
+            written += block.len() as u64;
+            since_checkpoint += block.len() as u64;
+            if result.is_ok() && since_checkpoint >= CHECKPOINT_SAMPLES {
+                since_checkpoint = 0;
+                if let Err(e) = wav.flush() {
+                    result = Err(e.into());
+                }
             }
+        };
+        write(&frame);
+        while silence > 0 {
+            let block = silence.min(SILENCE_BLOCK_SAMPLES);
+            write(&silence_block[..block]);
+            silence -= block;
         }
     }
     result?;
@@ -581,6 +601,27 @@ mod tests {
         let samples = crate::audio_toolkit::read_wav_samples(&path).unwrap();
         assert_eq!(samples.len(), 1536);
         assert!((samples[0] - 0.5).abs() < 0.001);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_writer_expands_silence_between_frames() {
+        let dir = std::env::temp_dir().join(format!("meeting-silence-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("m.wav");
+        let (tx, rx) = mpsc::channel();
+        let writer = spawn_writer(&path, rx).unwrap();
+        tx.send(Msg::Frame(vec![0.5; 100])).unwrap();
+        // Not a whole number of blocks.
+        tx.send(Msg::Silence(40_000)).unwrap();
+        tx.send(Msg::Frame(vec![0.5; 100])).unwrap();
+        tx.send(Msg::Finish).unwrap();
+        assert_eq!(writer.join().unwrap().unwrap(), 40_200);
+
+        let samples = crate::audio_toolkit::read_wav_samples(&path).unwrap();
+        assert_eq!(samples.len(), 40_200);
+        assert!(samples[99] > 0.4 && samples[100] == 0.0);
+        assert!(samples[40_099] == 0.0 && samples[40_100] > 0.4);
         fs::remove_dir_all(&dir).unwrap();
     }
 

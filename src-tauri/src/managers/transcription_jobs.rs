@@ -18,6 +18,7 @@ use tauri_specta::Event;
 
 use crate::actions::{history_text, process_transcription_output};
 use crate::audio_toolkit::{decode_audio_file, read_wav_samples, save_wav_file};
+use crate::language_detection::LanguageDecision;
 use crate::managers::history::{HistoryEntry, HistoryManager};
 use crate::managers::meeting;
 use crate::managers::meeting_tracks;
@@ -353,6 +354,13 @@ impl TranscriptionJobManager {
             }
             None => None,
         };
+        // A meeting whose microphone said nothing takes the language of the
+        // other side.
+        let (them, them_language) = match them {
+            Some((paragraphs, secs, language)) => (Some((paragraphs, secs)), language),
+            None => (None, None),
+        };
+        let language = language.or(them_language);
         let them_has_speech = them.as_ref().is_some_and(|(p, _)| !p.is_empty());
         if text.is_empty() && !them_has_speech {
             return Err(anyhow!("Recording contains no speech"));
@@ -407,8 +415,9 @@ impl TranscriptionJobManager {
 
 /// What transcribing a meeting's system audio track came to.
 enum SystemTrack {
-    /// The paragraphs and the track's length in seconds.
-    Transcribed((Vec<TimedParagraph>, f64)),
+    /// The paragraphs, the track's length in seconds and the language it ran
+    /// in (`None` when nothing was run).
+    Transcribed((Vec<TimedParagraph>, f64, Option<LanguageDecision>)),
     Cancelled,
     Failed(anyhow::Error),
 }
@@ -421,13 +430,16 @@ impl TranscriptionJobManager {
         control: &Control,
     ) -> SystemTrack {
         let samples = match read_wav_samples(path) {
-            Ok(samples) if !samples.is_empty() => samples,
-            Ok(_) => return SystemTrack::Transcribed((Vec::new(), 0.0)),
+            Ok(samples) if !meeting_tracks::is_silent(&samples) => samples,
+            // Nothing played: skip the second model pass.
+            Ok(_) => return SystemTrack::Transcribed((Vec::new(), 0.0, None)),
             Err(e) => return SystemTrack::Failed(anyhow!("Failed to load the audio: {e}")),
         };
         let secs = samples.len() as f64 / 16_000.0;
         match tm.transcribe_in_chunks(samples, control) {
-            Ok(Some((_, paragraphs))) => SystemTrack::Transcribed((paragraphs, secs)),
+            Ok(Some((transcription, paragraphs))) => {
+                SystemTrack::Transcribed((paragraphs, secs, transcription.language))
+            }
             Ok(None) => SystemTrack::Cancelled,
             Err(e) => SystemTrack::Failed(e),
         }

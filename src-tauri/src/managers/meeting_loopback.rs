@@ -23,10 +23,6 @@ use crate::audio_toolkit::constants::WHISPER_SAMPLE_RATE;
 /// jitter, not a gap.
 const GAP_TOLERANCE_SAMPLES: u64 = WHISPER_SAMPLE_RATE as u64 / 4;
 
-/// Silence is sent to the writer in pieces of this many samples, so a long
-/// quiet stretch is never one huge buffer.
-const SILENCE_PIECE_SAMPLES: usize = 60 * WHISPER_SAMPLE_RATE as usize;
-
 /// Keeps a track on the meeting's clock. The OS delivers loopback audio only
 /// while something plays, so a quiet stretch has no samples at all: the
 /// silence is written in when the next audio arrives.
@@ -99,11 +95,9 @@ impl Capture {
     }
 }
 
-fn send_silence(tx: &Sender<Msg>, mut samples: usize) {
-    while samples > 0 {
-        let piece = samples.min(SILENCE_PIECE_SAMPLES);
-        let _ = tx.send(Msg::Frame(vec![0.0; piece]));
-        samples -= piece;
+fn send_silence(tx: &Sender<Msg>, samples: usize) {
+    if samples > 0 {
+        let _ = tx.send(Msg::Silence(samples));
     }
 }
 

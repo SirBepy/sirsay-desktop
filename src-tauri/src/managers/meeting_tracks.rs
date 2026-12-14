@@ -3,6 +3,8 @@
 //! the speakers, so a line it wrote that the system audio already holds is
 //! an echo and is dropped.
 
+use std::collections::HashSet;
+
 use crate::managers::transcription::TimedParagraph;
 
 /// Who spoke a paragraph.
@@ -41,6 +43,22 @@ const GRAM_CHARS: usize = 5;
 /// echo: "yes" or "ok" says too little to tell it from a reply.
 const MIN_ECHO_CHARS: usize = 12;
 
+/// A microphone line is only compared with system audio this close after it
+/// starts. A line that ends a long quiet stretch would otherwise be compared
+/// with minutes of the other side's words, and a common phrase could pass for
+/// an echo of them.
+const MAX_ECHO_SPAN_SECS: f64 = 60.0;
+
+/// The peak below which a track holds no sound worth transcribing: a system
+/// track while nothing played is silence, and a speech model run on it
+/// invents lines.
+const SILENCE_PEAK: f32 = 0.002;
+
+/// Whether a track is silent end to end.
+pub fn is_silent(samples: &[f32]) -> bool {
+    samples.iter().all(|s| s.abs() < SILENCE_PEAK)
+}
+
 /// Each paragraph runs until the next one in its track starts, the last until
 /// the track ends.
 fn spans(paragraphs: &[TimedParagraph], track_secs: f64) -> Vec<(f64, f64)> {
@@ -76,11 +94,11 @@ pub fn is_echo(heard: &str, played: &str) -> bool {
         return false;
     }
     let played = squash(played);
-    let played_grams = grams(&played);
+    let played_grams: HashSet<&[char]> = grams(&played).into_iter().collect();
     let heard_grams = grams(&heard);
     let shared = heard_grams
         .iter()
-        .filter(|g| played_grams.contains(g))
+        .filter(|g| played_grams.contains(*g))
         .count();
     shared as f64 / heard_grams.len() as f64 >= ECHO_SHARE
 }
@@ -98,6 +116,7 @@ pub fn merge(
 
     let mut merged: Vec<SpokenParagraph> = Vec::with_capacity(me.len() + them.len());
     for (line, &(start, end)) in me.iter().zip(&me_spans) {
+        let end = end.min(start + MAX_ECHO_SPAN_SECS);
         // The same audio is in whichever system paragraphs overlap these
         // seconds, however each track cut its chunks.
         let played = them
@@ -223,6 +242,33 @@ mod tests {
             60.0,
         );
         assert_eq!(merged.len(), 3);
+    }
+
+    #[test]
+    fn a_line_after_a_long_quiet_stretch_is_not_compared_with_all_of_it() {
+        // The microphone has one line, then nothing for 5 minutes. The other
+        // side says the same words 2 minutes in: too far from the line to be
+        // what the microphone heard.
+        let merged = merge(
+            vec![line(
+                0.0,
+                "the budget went over by ten percent last quarter",
+            )],
+            300.0,
+            vec![line(
+                120.0,
+                "Sure. The budget went over by ten percent last quarter.",
+            )],
+            300.0,
+        );
+        assert_eq!(merged.len(), 2);
+    }
+
+    #[test]
+    fn a_track_with_no_sound_is_silent() {
+        assert!(is_silent(&[0.0, 0.001, -0.0015]));
+        assert!(!is_silent(&[0.0, 0.05, -0.0015]));
+        assert!(is_silent(&[]));
     }
 
     #[test]
