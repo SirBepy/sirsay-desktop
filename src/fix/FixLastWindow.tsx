@@ -107,7 +107,7 @@ const FixLastWindow: React.FC = () => {
   if (learned) {
     const single = learned.length === 1 ? learned[0] : null;
     return (
-      <div className="flex h-screen items-center justify-between gap-4 bg-background px-4 py-3 text-text">
+      <div className="flex h-screen items-center justify-between gap-3 bg-background p-3 text-text">
         <div className="flex max-h-full min-w-0 items-start gap-2.5 overflow-y-auto">
           <CircleCheck
             size={18}
@@ -143,7 +143,7 @@ const FixLastWindow: React.FC = () => {
   }
 
   return (
-    <div className="flex h-screen flex-col gap-2 bg-background p-4 text-text">
+    <div className="flex h-screen flex-col gap-2 bg-background p-3 text-text">
       {!loaded ? null : last === null ? (
         <p className="text-sm text-ink-3">{t("settings.fixLast.empty")}</p>
       ) : (
@@ -172,23 +172,25 @@ const FixLastWindow: React.FC = () => {
           aria-label={t("settings.fixLast.title")}
         />
       )}
-      {last !== null && (
-        <p className="text-xs text-ink-3">{t("settings.history.editHint")}</p>
-      )}
       {failed && (
         <p className="text-xs text-error">{t("settings.history.editError")}</p>
       )}
-      <div className="flex justify-end gap-2">
-        <Button variant="secondary" size="sm" onClick={closeWindow}>
-          {last === null
-            ? t("settings.fixLast.done")
-            : t("settings.history.editCancel")}
-        </Button>
-        {last !== null && (
-          <Button size="sm" onClick={save} disabled={!canSave}>
-            {t("settings.history.editSave")}
+      <div className="flex items-end justify-between gap-3">
+        <p className="min-w-0 text-xs text-ink-3">
+          {last !== null && t("settings.history.editHint")}
+        </p>
+        <div className="flex shrink-0 gap-2">
+          <Button variant="secondary" size="sm" onClick={closeWindow}>
+            {last === null
+              ? t("settings.fixLast.done")
+              : t("settings.history.editCancel")}
           </Button>
-        )}
+          {last !== null && (
+            <Button size="sm" onClick={save} disabled={!canSave}>
+              {t("settings.history.editSave")}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );
