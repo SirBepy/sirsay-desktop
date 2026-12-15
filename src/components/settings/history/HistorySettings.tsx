@@ -740,27 +740,29 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           }
         >
           {retrying && <TranscribePulseKeyframes />}
-          {retrying
-            ? progressText
-            : hasTranscription
-              ? shownParts
-                ? (
-                    // One child, so the folded -webkit-box clamp keeps the
-                    // sentence in a single inline flow.
-                    <span>
-                      <DiffText
-                        parts={shownParts}
-                        tone={showCleaned ? "cleanup" : "edit"}
-                      />
-                    </span>
-                  )
-                : entry.transcription_text
-              : untranscribedCancel
-                ? t("settings.history.cancelledNotTranscribed")
-                : entry.source_name
-                  ? // Cancelled, interrupted by a quit, or failed.
-                    t("settings.history.notTranscribed")
-                  : t("settings.history.transcriptionFailed")}
+          {retrying ? (
+            progressText
+          ) : hasTranscription ? (
+            shownParts ? (
+              // One child, so the folded -webkit-box clamp keeps the
+              // sentence in a single inline flow.
+              <span>
+                <DiffText
+                  parts={shownParts}
+                  tone={showCleaned ? "cleanup" : "edit"}
+                />
+              </span>
+            ) : (
+              entry.transcription_text
+            )
+          ) : untranscribedCancel ? (
+            t("settings.history.cancelledNotTranscribed")
+          ) : entry.source_name ? (
+            // Cancelled, interrupted by a quit, or failed.
+            t("settings.history.notTranscribed")
+          ) : (
+            t("settings.history.transcriptionFailed")
+          )}
         </p>
         {hasTranscription && !retrying && (shownParts || cleanupParts) && (
           <div className="flex flex-wrap items-center gap-x-3 text-xs text-ink-3">

@@ -15,7 +15,10 @@ assert.deepEqual(
     ["glossary", "glass worry"],
   ],
 );
-assert.equal(join(fixed), "I fixed the SirSay tool today and the glossary page.");
+assert.equal(
+  join(fixed),
+  "I fixed the SirSay tool today and the glossary page.",
+);
 
 // Nothing differs.
 assert.equal(hasChanges(diffWords("same words", "same words")), false);
