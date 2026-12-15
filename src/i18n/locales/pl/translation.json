@@ -913,6 +913,22 @@
         "title": "Wersja",
         "description": "Aktualna wersja Handy"
       },
+      "updates": {
+        "title": "Updates",
+        "description": "SirSay never updates by itself. Check when you like, and install only when you are ready.",
+        "check": "Check for updates",
+        "checking": "Checking...",
+        "upToDate": "You are on the latest version.",
+        "available": "Version {{version}} is available.",
+        "install": "Install {{version}}",
+        "ready": "Version {{version}} is downloaded.",
+        "installNow": "Install now",
+        "downloading": "Downloading... {{progress}}%",
+        "blocked": "Finish your recording or meeting first. Installing closes SirSay.",
+        "failed": "Could not get the update. Check your connection and try again.",
+        "installed": "Installed. Restart SirSay to finish.",
+        "disabled": "Updates are turned off in this build."
+      },
       "whatsNewUpdates": {
         "label": "Pokaż nowości",
         "description": "Pokazuj informacje o wydaniu po aktualizacjach Handy"
@@ -977,7 +993,10 @@
     "portableUpdateMessage": "Instalacji przenośnych nie można aktualizować automatycznie. Pobierz poniżej instalator dla swojego systemu, uruchom go i zainstaluj w tym samym folderze — Twój folder Data/ (ustawienia, modele, nagrania) pozostaje na miejscu.",
     "portableUpdateButton": "Pobierz instalator",
     "portableUpdateBrowseMessage": "Instalacji przenośnych nie można aktualizować automatycznie. Pobierz najnowszą wersję dla swojego systemu z GitHub Releases i zainstaluj ją w tym samym folderze — Twój folder Data/ (ustawienia, modele, nagrania) pozostaje na miejscu.",
-    "portableUpdateBrowseButton": "Otwórz GitHub Releases"
+    "portableUpdateBrowseButton": "Otwórz GitHub Releases",
+    "updateBlocked": "Finish recording to update",
+    "updateReady": "Update ready, click to install",
+    "updateInstalled": "Installed. Restart SirSay to finish."
   },
   "whatsNew": {
     "title": "Nowości w Handy v{{version}}"

@@ -913,6 +913,22 @@
         "title": "เวอร์ชัน",
         "description": "เวอร์ชันปัจจุบันของ Handy"
       },
+      "updates": {
+        "title": "Updates",
+        "description": "SirSay never updates by itself. Check when you like, and install only when you are ready.",
+        "check": "Check for updates",
+        "checking": "Checking...",
+        "upToDate": "You are on the latest version.",
+        "available": "Version {{version}} is available.",
+        "install": "Install {{version}}",
+        "ready": "Version {{version}} is downloaded.",
+        "installNow": "Install now",
+        "downloading": "Downloading... {{progress}}%",
+        "blocked": "Finish your recording or meeting first. Installing closes SirSay.",
+        "failed": "Could not get the update. Check your connection and try again.",
+        "installed": "Installed. Restart SirSay to finish.",
+        "disabled": "Updates are turned off in this build."
+      },
       "whatsNewUpdates": {
         "label": "แสดงหน้า “มีอะไรใหม่”",
         "description": "แสดงบันทึกประจำรุ่นหลังอัปเดต Handy"
@@ -977,7 +993,10 @@
     "portableUpdateMessage": "การติดตั้งแบบพกพาไม่สามารถอัปเดตอัตโนมัติได้ ดาวน์โหลดตัวติดตั้งสำหรับระบบของคุณด้านล่าง เรียกใช้ และติดตั้งลงในโฟลเดอร์เดิม โดยโฟลเดอร์ Data/ ของคุณ (การตั้งค่า โมเดล ไฟล์เสียงที่บันทึก) จะยังคงอยู่เหมือนเดิม",
     "portableUpdateButton": "ดาวน์โหลดตัวติดตั้ง",
     "portableUpdateBrowseMessage": "การติดตั้งแบบพกพาไม่สามารถอัปเดตอัตโนมัติได้ ดาวน์โหลดเวอร์ชันล่าสุดสำหรับระบบของคุณจาก GitHub Releases และติดตั้งลงในโฟลเดอร์เดิม โดยโฟลเดอร์ Data/ ของคุณ (การตั้งค่า โมเดล ไฟล์เสียงที่บันทึก) จะยังคงอยู่เหมือนเดิม",
-    "portableUpdateBrowseButton": "เปิด GitHub Releases"
+    "portableUpdateBrowseButton": "เปิด GitHub Releases",
+    "updateBlocked": "Finish recording to update",
+    "updateReady": "Update ready, click to install",
+    "updateInstalled": "Installed. Restart SirSay to finish."
   },
   "whatsNew": {
     "title": "มีอะไรใหม่ใน Handy v{{version}}"

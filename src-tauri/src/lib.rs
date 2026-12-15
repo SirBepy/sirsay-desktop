@@ -414,6 +414,19 @@ fn trigger_update_check(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// True while a dictation or a meeting is recording, or a dictation is still
+/// being transcribed. The installer closes the app, so the Update button
+/// refuses while this holds.
+#[tauri::command]
+#[specta::specta]
+fn is_busy_for_update(app: AppHandle) -> bool {
+    let recording = app.state::<Arc<AudioRecordingManager>>().is_recording();
+    let meeting = app
+        .state::<Arc<managers::meeting::MeetingManager>>()
+        .is_active();
+    recording || meeting || tray::dictation_in_progress(&app)
+}
+
 /// Whether `--no-tray` was passed; the settings page then treats the tray as off.
 #[tauri::command]
 #[specta::specta]
@@ -768,6 +781,7 @@ pub fn run(cli_args: CliArgs) {
             commands::cancel_operation,
             commands::is_portable,
             commands::is_update_checks_locked,
+            is_busy_for_update,
             commands::get_app_dir_path,
             commands::get_app_settings,
             commands::get_default_settings,

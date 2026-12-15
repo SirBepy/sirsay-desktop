@@ -913,6 +913,22 @@
         "title": "Version",
         "description": "Version actuelle de Handy"
       },
+      "updates": {
+        "title": "Updates",
+        "description": "SirSay never updates by itself. Check when you like, and install only when you are ready.",
+        "check": "Check for updates",
+        "checking": "Checking...",
+        "upToDate": "You are on the latest version.",
+        "available": "Version {{version}} is available.",
+        "install": "Install {{version}}",
+        "ready": "Version {{version}} is downloaded.",
+        "installNow": "Install now",
+        "downloading": "Downloading... {{progress}}%",
+        "blocked": "Finish your recording or meeting first. Installing closes SirSay.",
+        "failed": "Could not get the update. Check your connection and try again.",
+        "installed": "Installed. Restart SirSay to finish.",
+        "disabled": "Updates are turned off in this build."
+      },
       "whatsNewUpdates": {
         "label": "Afficher les nouveautés",
         "description": "Afficher les notes de version après les mises à jour de Handy"
@@ -977,7 +993,10 @@
     "portableUpdateMessage": "Les installations portables ne peuvent pas être mises à jour automatiquement. Téléchargez ci-dessous l’installateur correspondant à votre système, exécutez-le et installez-le dans le même dossier : votre dossier Data/ (paramètres, modèles, enregistrements) est conservé.",
     "portableUpdateButton": "Télécharger l’installateur",
     "portableUpdateBrowseMessage": "Les installations portables ne peuvent pas être mises à jour automatiquement. Téléchargez la dernière version correspondant à votre système depuis GitHub Releases et installez-la dans le même dossier : votre dossier Data/ (paramètres, modèles, enregistrements) est conservé.",
-    "portableUpdateBrowseButton": "Ouvrir GitHub Releases"
+    "portableUpdateBrowseButton": "Ouvrir GitHub Releases",
+    "updateBlocked": "Finish recording to update",
+    "updateReady": "Update ready, click to install",
+    "updateInstalled": "Installed. Restart SirSay to finish."
   },
   "whatsNew": {
     "title": "Nouveautés de Handy v{{version}}"

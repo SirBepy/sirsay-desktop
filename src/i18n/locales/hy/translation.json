@@ -913,6 +913,22 @@
         "title": "Տարբերակ",
         "description": "Handy-ի ընթացիկ տարբերակը"
       },
+      "updates": {
+        "title": "Updates",
+        "description": "SirSay never updates by itself. Check when you like, and install only when you are ready.",
+        "check": "Check for updates",
+        "checking": "Checking...",
+        "upToDate": "You are on the latest version.",
+        "available": "Version {{version}} is available.",
+        "install": "Install {{version}}",
+        "ready": "Version {{version}} is downloaded.",
+        "installNow": "Install now",
+        "downloading": "Downloading... {{progress}}%",
+        "blocked": "Finish your recording or meeting first. Installing closes SirSay.",
+        "failed": "Could not get the update. Check your connection and try again.",
+        "installed": "Installed. Restart SirSay to finish.",
+        "disabled": "Updates are turned off in this build."
+      },
       "whatsNewUpdates": {
         "label": "Ցուցադրել նորույթները",
         "description": "Ցուցադրել թողարկման նշումները Handy-ի թարմացումից հետո"
@@ -977,7 +993,10 @@
     "portableUpdateMessage": "Դյուրակիր տեղադրումները հնարավոր չէ ավտոմատ թարմացնել։ Ստորև ներբեռնեք ձեր համակարգի տեղադրիչը, գործարկեք այն և տեղադրեք նույն պանակում — ձեր Data/ պանակը (կարգավորումներ, մոդելներ, ձայնագրություններ) կմնա իր տեղում։",
     "portableUpdateButton": "Ներբեռնել տեղադրիչը",
     "portableUpdateBrowseMessage": "Դյուրակիր տեղադրումները հնարավոր չէ ավտոմատ թարմացնել։ Ներբեռնեք ձեր համակարգի վերջին տարբերակը GitHub-ի թողարկումներից և տեղադրեք նույն պանակում — ձեր Data/ պանակը (կարգավորումներ, մոդելներ, ձայնագրություններ) կմնա իր տեղում։",
-    "portableUpdateBrowseButton": "Բացել GitHub-ի թողարկումները"
+    "portableUpdateBrowseButton": "Բացել GitHub-ի թողարկումները",
+    "updateBlocked": "Finish recording to update",
+    "updateReady": "Update ready, click to install",
+    "updateInstalled": "Installed. Restart SirSay to finish."
   },
   "whatsNew": {
     "title": "Նորույթներ Handy v{{version}}-ում"

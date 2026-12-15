@@ -1550,18 +1550,11 @@ fn self_update_possible() -> bool {
     true
 }
 
-/// The inherited updater endpoint serves upstream Handy, which would install
-/// over SirSay. Set to `false` once SirSay Desktop publishes its own feed.
-const FORK_HAS_NO_UPDATE_FEED: bool = true;
-
 /// Update checks are forced off (without touching the persisted setting) when
 /// `HANDY_DISABLE_UPDATER` is set — e.g. by the Nix package, since self-update
 /// can't work against an immutable /nix/store install — or when this build
 /// cannot install its own update (see `linux_self_update_possible`).
 pub fn update_checks_forced_disabled() -> bool {
-    if FORK_HAS_NO_UPDATE_FEED {
-        return true;
-    }
     use std::sync::OnceLock;
     static IS_UPDATER_DISABLED: OnceLock<bool> = OnceLock::new();
     *IS_UPDATER_DISABLED
@@ -1613,11 +1606,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn upstream_updates_are_never_offered() {
+    fn a_disabled_update_setting_never_checks() {
         let mut settings = get_default_settings();
-        settings.update_checks_enabled = true;
+        settings.update_checks_enabled = false;
 
         assert!(!update_checks_effectively_enabled(&settings));
+    }
+
+    // The updater plugin installs whatever the endpoint serves, and it trusts the
+    // key in the same block. Upstream Handy's feed must never come back.
+    #[test]
+    fn updater_feed_and_key_belong_to_this_fork() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let updater = &conf["plugins"]["updater"];
+        let endpoints = updater["endpoints"].as_array().unwrap();
+        assert_eq!(endpoints.len(), 1);
+        assert_eq!(
+            endpoints[0].as_str().unwrap(),
+            "https://github.com/SirBepy/sirsay-desktop/releases/latest/download/latest.json"
+        );
+        // The key upstream Handy signs with.
+        let upstream_key =
+            "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJBQjcyMDk1MjA2NjAxRjkK";
+        let pubkey = updater["pubkey"].as_str().unwrap();
+        assert!(!pubkey.is_empty() && !pubkey.starts_with(upstream_key));
     }
 
     #[test]

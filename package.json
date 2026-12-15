@@ -18,6 +18,7 @@
     "test:history": "bun src/components/settings/history/entryState.test.ts",
     "test:worddiff": "bun src/components/settings/history/wordDiff.test.ts",
     "test:glossary": "bun src/components/settings/glossary/entryForm.test.ts",
+    "test:update": "bun src/components/update-checker/updateState.test.ts",
     "test:playwright": "playwright test",
     "test:playwright:ui": "playwright test --ui",
     "check:translations": "bun scripts/check-translations.ts",
