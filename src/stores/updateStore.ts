@@ -24,12 +24,55 @@ interface UpdateStore extends UpdateState {
 // The plugin's handle can't live in the store state (it isn't plain data).
 let pending: Update | null = null;
 let upToDateTimer: ReturnType<typeof setTimeout> | undefined;
+// True from a click until its download and install call return; a second click
+// in between must not start the installer twice.
+let installing = false;
 
 const UP_TO_DATE_SHOWN_MS = 3000;
 
 export const useUpdateStore = create<UpdateStore>((set, get) => {
   const dispatch = (event: UpdateEvent) =>
     set((state) => updateReducer(state, event));
+
+  // Whether this click has to stop: nothing to install, or a recording or
+  // meeting is in progress (which is also shown to the user).
+  const mustStop = async () => {
+    const busy = await commands.isBusyForUpdate();
+    if (canStartInstall(get(), busy)) return false;
+    if (busy) dispatch({ type: "refused" });
+    return true;
+  };
+
+  const downloadAndInstall = async (update: Update) => {
+    try {
+      if (get().phase === "available") {
+        dispatch({ type: "downloadStarted" });
+        let total = 0;
+        let downloaded = 0;
+        await update.download((event) => {
+          if (event.event === "Started") {
+            total = event.data.contentLength ?? 0;
+            downloaded = 0;
+          } else if (event.event === "Progress") {
+            downloaded += event.data.chunkLength;
+            dispatch({ type: "progress", downloaded, total });
+          }
+        });
+        dispatch({ type: "downloaded" });
+      }
+
+      // A recording may have started while the download ran, and installing
+      // closes the app. The download stays, and the next click installs it.
+      if (await mustStop()) return;
+      // On Windows the installer takes over and ends the app here. Nothing
+      // relaunches it: the user reopens SirSay when they choose.
+      await update.install();
+      dispatch({ type: "installed" });
+    } catch (error) {
+      console.error("Failed to install update:", error);
+      dispatch({ type: "downloadFailed" });
+    }
+  };
 
   return {
     ...initialUpdateState,
@@ -65,46 +108,16 @@ export const useUpdateStore = create<UpdateStore>((set, get) => {
     },
 
     install: async () => {
-      const refuseIfBusy = async () => {
-        const busy = await commands.isBusyForUpdate();
-        if (!canStartInstall(get(), busy)) {
-          if (busy) dispatch({ type: "refused" });
-          return true;
-        }
-        return false;
-      };
-
-      if (await refuseIfBusy()) return;
-      const update = pending;
-      if (!update) return;
-
+      if (installing) return;
+      installing = true;
       try {
-        if (get().phase === "available") {
-          dispatch({ type: "downloadStarted" });
-          let total = 0;
-          let downloaded = 0;
-          await update.download((event) => {
-            if (event.event === "Started") {
-              total = event.data.contentLength ?? 0;
-              downloaded = 0;
-            } else if (event.event === "Progress") {
-              downloaded += event.data.chunkLength;
-              dispatch({ type: "progress", downloaded, total });
-            }
-          });
-          dispatch({ type: "downloaded" });
-        }
-
-        // A recording may have started while the download ran, and installing
-        // closes the app. The download stays, and the next click installs it.
-        if (await refuseIfBusy()) return;
-        // On Windows the installer takes over and ends the app here. Nothing
-        // relaunches it: the user reopens SirSay when they choose.
-        await update.install();
-        dispatch({ type: "installed" });
-      } catch (error) {
-        console.error("Failed to install update:", error);
-        dispatch({ type: "downloadFailed" });
+        if (await mustStop()) return;
+        const update = pending;
+        if (!update) return;
+        dispatch({ type: "installStarted" });
+        await downloadAndInstall(update);
+      } finally {
+        installing = false;
       }
     },
   };

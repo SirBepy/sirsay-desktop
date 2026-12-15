@@ -36,6 +36,7 @@ export type UpdateEvent =
   | { type: "progress"; downloaded: number; total: number }
   | { type: "downloaded" }
   | { type: "downloadFailed" }
+  | { type: "installStarted" }
   | { type: "installed" }
   | { type: "refused" };
 
@@ -102,9 +103,13 @@ export function updateReducer(
       if (state.phase === "ready") return { ...state, failed: true };
       if (state.phase !== "downloading") return state;
       return { ...state, phase: "available", progress: 0, failed: true };
+    case "installStarted":
+      // A click that passed the busy check clears the last refusal or failure.
+      if (state.phase !== "available" && state.phase !== "ready") return state;
+      return { ...state, blocked: false, failed: false };
     case "installed":
       if (state.phase !== "ready") return state;
-      return { ...state, phase: "installed" };
+      return { ...state, phase: "installed", blocked: false, failed: false };
     case "refused":
       // Only an install that was about to start can be refused.
       if (state.phase !== "available" && state.phase !== "ready") return state;

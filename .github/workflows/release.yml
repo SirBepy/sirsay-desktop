@@ -41,7 +41,7 @@ jobs:
       - name: Check the tag matches the app version
         shell: bash
         run: |
-          VERSION=$(grep -o '"version": "[^"]*"' src-tauri/tauri.conf.json | head -1 | cut -d'"' -f4)
+          VERSION=$(grep -o '^  "version": "[^"]*"' src-tauri/tauri.conf.json | cut -d'"' -f4)
           if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match version $VERSION in src-tauri/tauri.conf.json. See docs/RELEASING.md."
             exit 1
@@ -125,4 +125,5 @@ jobs:
           releaseDraft: false
           prerelease: ${{ contains(github.ref_name, '-') }}
           includeUpdaterJson: true
+          updaterJsonPreferNsis: true
           args: --config src-tauri/tauri.release.conf.json

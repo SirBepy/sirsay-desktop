@@ -98,6 +98,20 @@ const installFailed = updateReducer(ready, { type: "downloadFailed" });
 assert.equal(installFailed.phase, "ready");
 assert.equal(installFailed.failed, true);
 
+// A refusal or failure is cleared by the next click that gets through, and by
+// a finished install, so the row never says "blocked" after it installed.
+const retried = updateReducer(installFailed, { type: "installStarted" });
+assert.equal(retried.failed, false);
+assert.equal(retried.blocked, false);
+assert.equal(
+  updateReducer(readyBlocked, { type: "installStarted" }).blocked,
+  false,
+);
+const installedAfterBlock = updateReducer(readyBlocked, { type: "installed" });
+assert.equal(installedAfterBlock.phase, "installed");
+assert.equal(installedAfterBlock.blocked, false);
+assert.equal(installedAfterBlock.failed, false);
+
 // A later check never replaces a download in flight or a downloaded update.
 for (const locked of [downloading, ready]) {
   assert.equal(updateReducer(locked, { type: "checkStarted" }), locked);
