@@ -105,8 +105,10 @@ const DiffText: React.FC<{ parts: DiffPart[]; tone: "edit" | "cleanup" }> = ({
             </>
           )}
           <mark
-            className={`rounded px-0.5 text-text ${
-              tone === "edit" ? "bg-moss-wash" : "bg-warning-wash"
+            className={`rounded px-0.5 font-medium text-text underline decoration-2 underline-offset-2 ${
+              tone === "edit"
+                ? "bg-moss-wash decoration-moss"
+                : "bg-warning-wash decoration-warning"
             }`}
           >
             {part.text}
