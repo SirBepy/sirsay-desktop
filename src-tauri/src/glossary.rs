@@ -119,10 +119,13 @@ fn clean(text: &str) -> String {
 
 impl Glossary {
     /// The glossary as the stable JSON document a sync step stores.
+    // No caller yet: the sync step is a later one, and the tests pin this shape.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".to_string())
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(json)
     }
