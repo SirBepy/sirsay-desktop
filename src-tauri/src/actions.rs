@@ -108,6 +108,53 @@ const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
 /// never answers would otherwise hold the dictation until a proxy gives up.
 const POST_PROCESS_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// How the cleanup step ended, for the per-dictation timing line.
+fn cleanup_label(
+    requested: bool,
+    processed: &ProcessedTranscription,
+    took: Duration,
+) -> &'static str {
+    if !requested {
+        "off"
+    } else if processed.post_processed_text.is_some() {
+        "ran"
+    } else if processed.post_process_failed {
+        if took >= POST_PROCESS_TIMEOUT {
+            "timeout"
+        } else {
+            "fallback"
+        }
+    } else {
+        "skipped"
+    }
+}
+
+/// One line per dictation with each stage in ms. Never carries the text or
+/// the cleanup prompt, only counts and durations.
+#[allow(clippy::too_many_arguments)]
+fn format_timing_line(
+    samples_ready: Duration,
+    recognition: Duration,
+    cleanup: Duration,
+    cleanup_label: &str,
+    paste: Duration,
+    total: Duration,
+    sample_count: usize,
+    words: usize,
+) -> String {
+    format!(
+        "Dictation timing: stop_to_samples={}ms recognition={}ms cleanup={}ms cleanup_result={} paste={}ms total={}ms audio={}ms words={}",
+        samples_ready.as_millis(),
+        recognition.as_millis(),
+        cleanup.as_millis(),
+        cleanup_label,
+        paste.as_millis(),
+        total.as_millis(),
+        sample_count as u64 * 1000 / 16_000,
+        words
+    )
+}
+
 /// Bumped per recording session, so a late paste from an earlier session
 /// doesn't reset the tray or hide the overlay of a newer one.
 static RECORDING_SESSION: AtomicU64 = AtomicU64::new(0);
@@ -981,6 +1028,7 @@ impl ShortcutAction for TranscribeAction {
                 // Read now: by the time transcribing ends, another take may
                 // have replaced it.
                 let input_silent = rm.last_input_silent();
+                let samples_ready_time = stop_recording_time.elapsed();
                 debug!(
                     "Recording stopped and samples retrieved in {:?}, sample count: {}",
                     stop_recording_time.elapsed(),
@@ -1066,11 +1114,13 @@ impl ShortcutAction for TranscribeAction {
                             filtered,
                             language,
                         }) => {
+                            let recognition_time = transcription_time.elapsed();
                             debug!(
                                 "Transcription completed in {:?}: '{}'",
-                                transcription_time.elapsed(),
+                                recognition_time,
                                 utils::redact_text(&transcription)
                             );
+                            let cleanup_start = Instant::now();
 
                             if post_process {
                                 if use_streaming_overlay {
@@ -1103,6 +1153,9 @@ impl ShortcutAction for TranscribeAction {
                                 return;
                             };
 
+                            let cleanup_time = cleanup_start.elapsed();
+                            let cleanup_result =
+                                cleanup_label(post_process, &processed, cleanup_time);
                             if rm.was_cancelled_since(cancel_generation) {
                                 debug!("Transcription operation cancelled before paste");
                                 keep_saved_cancelled_recording(
@@ -1148,6 +1201,7 @@ impl ShortcutAction for TranscribeAction {
                             if final_text.is_empty() {
                                 finish_without_text(&ah, input_silent, sample_count, stop_time);
                             } else {
+                                let words = final_text.split_whitespace().count();
                                 let ah_clone = ah.clone();
                                 let paste_time = Instant::now();
                                 let post_process_failed = processed.post_process_failed;
@@ -1213,6 +1267,19 @@ impl ShortcutAction for TranscribeAction {
                                                     )
                                                 }
                                             };
+                                        log::info!(
+                                            "{}",
+                                            format_timing_line(
+                                                samples_ready_time,
+                                                recognition_time,
+                                                cleanup_time,
+                                                cleanup_result,
+                                                paste_time.elapsed(),
+                                                stop_time.elapsed(),
+                                                sample_count,
+                                                words,
+                                            )
+                                        );
                                         match (owns_ui(), notice) {
                                             (true, Some(notice)) => {
                                                 notices::raise(&ah_clone, notice)
@@ -1580,6 +1647,43 @@ mod tests {
     fn non_blank_transcription_is_kept() {
         assert!(!is_blank_transcription("hello"));
         assert!(!is_blank_transcription("  hello  "));
+    }
+
+    #[test]
+    fn timing_line_has_every_stage_and_no_text() {
+        let line = super::format_timing_line(
+            Duration::from_millis(12),
+            Duration::from_millis(900),
+            Duration::from_millis(2500),
+            "ran",
+            Duration::from_millis(40),
+            Duration::from_millis(3600),
+            32_000,
+            7,
+        );
+        assert_eq!(
+            line,
+            "Dictation timing: stop_to_samples=12ms recognition=900ms cleanup=2500ms cleanup_result=ran paste=40ms total=3600ms audio=2000ms words=7"
+        );
+    }
+
+    #[test]
+    fn cleanup_label_tells_timeout_from_fallback() {
+        let failed = super::ProcessedTranscription {
+            final_text: String::new(),
+            post_processed_text: None,
+            post_process_prompt: None,
+            post_process_failed: true,
+        };
+        assert_eq!(
+            super::cleanup_label(true, &failed, Duration::from_secs(30)),
+            "timeout"
+        );
+        assert_eq!(
+            super::cleanup_label(true, &failed, Duration::from_secs(2)),
+            "fallback"
+        );
+        assert_eq!(super::cleanup_label(false, &failed, Duration::ZERO), "off");
     }
 
     #[test]
