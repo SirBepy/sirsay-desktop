@@ -66,7 +66,7 @@ pub fn system_track_file_name(meeting_file_name: &str) -> String {
 
 /// When the meeting began, from its recording's name (unix milliseconds). The
 /// History entry's own time is when the meeting stopped.
-fn started_at_from_file_name(file_name: &str) -> Option<DateTime<Local>> {
+pub(crate) fn started_at_from_file_name(file_name: &str) -> Option<DateTime<Local>> {
     let millis: i64 = file_name
         .strip_prefix(MEETING_FILE_PREFIX)?
         .strip_suffix(".wav")?

@@ -7,6 +7,7 @@ use crate::audio_toolkit::{
     CaptureSink, CaptureVad, SileroVad, SpeechScorer, VadPolicy, VoiceActivityDetector,
 };
 use crate::helpers::clamshell;
+use crate::managers::spool::{self, SpoolWriter};
 use crate::managers::transcription::StreamRouter;
 use crate::notices::NoticeCode;
 use crate::settings::{get_settings, write_settings, AppSettings, VadBackend};
@@ -615,6 +616,9 @@ pub struct AudioRecordingManager {
     cached_device: Arc<Mutex<Option<(String, String)>>>,
     /// The last recording was all-zero samples, not just audio without speech.
     last_input_silent: Arc<AtomicBool>,
+    /// Streams the dictation under way to disk as it records, so a crash or a
+    /// forced close does not lose it.
+    spool: Arc<Mutex<Option<SpoolWriter>>>,
 }
 
 impl AudioRecordingManager {
@@ -657,6 +661,7 @@ impl AudioRecordingManager {
             capture_generation: Arc::new(AtomicU64::new(0)),
             cached_device: Arc::new(Mutex::new(None)),
             last_input_silent: Arc::new(AtomicBool::new(false)),
+            spool: Arc::new(Mutex::new(None)),
         };
 
         // Always-on?  Open immediately.
@@ -1049,6 +1054,13 @@ impl AudioRecordingManager {
         let mut is_recording = self.is_recording.lock().unwrap();
         if *is_recording {
             let _ = self.collect_recording(&microphone);
+            // Left on disk for the next launch to recover: this audio was
+            // dropped here, not handed to anyone. If the recording is also
+            // stopped normally, that recovery is a duplicate take, which is
+            // better than a lost one.
+            if let Some(spool) = self.spool.lock().unwrap().take() {
+                spool.finish();
+            }
             *is_recording = false;
         }
         if let Err(e) = microphone.recorder.close() {
@@ -1162,6 +1174,72 @@ impl AudioRecordingManager {
         vad_policy: VadPolicy,
         sink_audio: Option<AudioFrameCallback>,
     ) -> Result<RecordingReadiness, anyhow::Error> {
+        let streaming_only = sink_audio.is_some();
+        // A meeting streams its own file; a dictation is spooled here.
+        let mut spool = if streaming_only {
+            None
+        } else {
+            self.start_spool(binding_id)
+        };
+        let on_audio: AudioFrameCallback = match (sink_audio, &spool) {
+            (Some(sink_audio), _) => sink_audio,
+            (None, Some(spool)) => {
+                let router = Arc::clone(&self.on_audio);
+                let to_spool = spool.frame_callback();
+                Arc::new(move |frame: &[f32]| {
+                    router(frame);
+                    to_spool(frame);
+                })
+            }
+            (None, None) => Arc::clone(&self.on_audio),
+        };
+        let started =
+            self.start_recording(binding_id, vad_policy, on_audio, streaming_only, &mut spool);
+        // Still here when the start failed: nothing was recorded.
+        if let Some(unused) = spool {
+            unused.discard();
+        }
+        started
+    }
+
+    /// Best effort: a take that cannot be spooled still records.
+    fn start_spool(&self, binding_id: &str) -> Option<SpoolWriter> {
+        let dir = match spool::spool_dir(&self.app_handle) {
+            Ok(dir) => dir,
+            Err(e) => {
+                warn!("This take will not be saved as it records: {e:#}");
+                return None;
+            }
+        };
+        match SpoolWriter::start(&dir, binding_id, chrono::Utc::now().timestamp_millis()) {
+            Ok(spool) => Some(spool),
+            Err(e) => {
+                warn!("This take will not be saved as it records: {e:#}");
+                None
+            }
+        }
+    }
+
+    /// Closes the take's spool at the end of a recording, keeping it on disk.
+    /// The path goes to the caller, who removes the file once the take is in
+    /// History ([`spool::settle`]); until then it is the only copy that
+    /// survives a crash.
+    fn close_spool(&self) -> Option<std::path::PathBuf> {
+        let spool = self.spool.lock().unwrap().take();
+        spool.map(SpoolWriter::finish)
+    }
+
+    /// `spool` is moved into the manager once the recording has started, while
+    /// the state is still locked, so a stop or cancel can never run between
+    /// the two and miss it.
+    fn start_recording(
+        &self,
+        binding_id: &str,
+        vad_policy: VadPolicy,
+        on_audio: AudioFrameCallback,
+        streaming_only: bool,
+        spool: &mut Option<SpoolWriter>,
+    ) -> Result<RecordingReadiness, anyhow::Error> {
         let mut state = self.state.lock().unwrap();
         if !matches!(*state, RecordingState::Idle) {
             return Err(anyhow::anyhow!("Already recording"));
@@ -1185,14 +1263,11 @@ impl AudioRecordingManager {
             }
 
             let (ready_tx, receiver) = mpsc::channel();
-            let streaming_only = sink_audio.is_some();
             let sink = CaptureSink::new(
                 self.lend_vad()?,
                 vad_policy,
                 Arc::clone(&self.on_levels),
-                sink_audio
-                    .as_ref()
-                    .map_or_else(|| Arc::clone(&self.on_audio), Arc::clone),
+                Arc::clone(&on_audio),
                 ready_tx,
             );
             let sink = if streaming_only {
@@ -1208,6 +1283,7 @@ impl AudioRecordingManager {
             };
             match microphone.recorder.start(sink) {
                 Ok(()) => {
+                    *self.spool.lock().unwrap() = spool.take();
                     let generation = self.capture_generation.fetch_add(1, Ordering::AcqRel) + 1;
                     *self.is_recording.lock().unwrap() = true;
                     self.set_state(
@@ -1372,7 +1448,13 @@ impl AudioRecordingManager {
         self.cancel_generation.load(Ordering::Acquire) != generation
     }
 
-    pub fn stop_recording(&self, binding_id: &str, cancel_generation: u64) -> Option<Vec<f32>> {
+    /// Stops the recording of `binding_id`: its audio, and the path of its
+    /// spool file, which the caller removes once the take is in History.
+    pub fn stop_recording(
+        &self,
+        binding_id: &str,
+        cancel_generation: u64,
+    ) -> Option<(Vec<f32>, Option<std::path::PathBuf>)> {
         self.invalidate_recording_readiness();
         let mut state = self.state.lock().unwrap();
 
@@ -1413,6 +1495,7 @@ impl AudioRecordingManager {
                         Vec::new()
                     }
                 };
+                let spool = self.close_spool();
 
                 *self.is_recording.lock().unwrap() = false;
                 self.set_state(&mut self.state.lock().unwrap(), RecordingState::Idle);
@@ -1426,9 +1509,9 @@ impl AudioRecordingManager {
                     }
                 }
 
-                Some(finish_samples(
-                    samples,
-                    self.was_cancelled_since(cancel_generation),
+                Some((
+                    finish_samples(samples, self.was_cancelled_since(cancel_generation)),
+                    spool,
                 ))
             }
             _ => None,
@@ -1446,20 +1529,27 @@ impl AudioRecordingManager {
     /// Cancel any ongoing recording. Returns the audio captured so far so the
     /// caller can keep it; empty when nothing was recording, or when a stop
     /// is already under way (its own task keeps that audio).
-    pub fn cancel_recording(&self) -> Vec<f32> {
+    /// The spool file's path comes with it, for the caller to remove once the
+    /// audio is in History.
+    pub fn cancel_recording(&self) -> (Vec<f32>, Option<std::path::PathBuf>) {
         self.invalidate_recording_readiness();
         self.cancel_generation.fetch_add(1, Ordering::AcqRel);
         let mut state = self.state.lock().unwrap();
         let mut captured = Vec::new();
+        let mut spool = None;
 
         match *state {
             RecordingState::Recording { .. } => {
+                // Taken while the state is still locked: a recording started
+                // once it is Idle owns the next spool.
+                let closing = self.spool.lock().unwrap().take();
                 self.set_state(&mut state, RecordingState::Idle);
                 drop(state);
 
                 if let Some(microphone) = self.recorder.lock().unwrap().as_ref() {
                     captured = self.collect_recording(microphone);
                 }
+                spool = closing.map(SpoolWriter::finish);
 
                 *self.is_recording.lock().unwrap() = false;
 
@@ -1477,7 +1567,7 @@ impl AudioRecordingManager {
             }
             RecordingState::Idle => {}
         }
-        captured
+        (captured, spool)
     }
 }
 

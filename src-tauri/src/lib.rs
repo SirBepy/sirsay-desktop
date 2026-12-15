@@ -222,6 +222,8 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     app_handle.manage(tray::TrayState::new());
     app_handle.manage(TranscriptionJobManager::new(app_handle));
     app_handle.manage(Arc::new(managers::meeting::MeetingManager::new(app_handle)));
+    // A take or meeting left unfinished by a crash or a forced close.
+    managers::spool::spawn_recovery(app_handle);
 
     // Note: Shortcuts are NOT initialized here.
     // The frontend is responsible for calling the `initialize_shortcuts` command

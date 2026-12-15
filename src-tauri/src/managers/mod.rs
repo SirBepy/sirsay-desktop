@@ -6,5 +6,6 @@ pub mod meeting_loopback;
 pub mod meeting_tracks;
 pub mod model;
 pub mod model_capabilities;
+pub mod spool;
 pub mod transcription;
 pub mod transcription_jobs;

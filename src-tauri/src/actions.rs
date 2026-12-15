@@ -665,12 +665,18 @@ fn new_recording_file_name() -> String {
 /// it, so it can be transcribed later. Nothing is pasted for it. `text` is
 /// whatever was already transcribed. Runs off the calling thread: a cancel
 /// comes from the overlay or a shortcut, which must not wait on disk.
-pub(crate) fn keep_cancelled_recording(app: &AppHandle, samples: Vec<f32>, text: String) {
+pub(crate) fn keep_cancelled_recording(
+    app: &AppHandle,
+    samples: Vec<f32>,
+    text: String,
+    spool: Option<std::path::PathBuf>,
+) {
     if !should_keep_cancelled(samples.len()) {
         debug!(
             "Cancelled recording of {} samples is too short to keep",
             samples.len()
         );
+        settle_empty_spool(spool.as_deref());
         return;
     }
     let hm = Arc::clone(&app.state::<Arc<HistoryManager>>());
@@ -684,10 +690,27 @@ pub(crate) fn keep_cancelled_recording(app: &AppHandle, samples: Vec<f32>, text:
             error!("Failed to keep the cancelled recording: {}", e);
             return;
         }
-        if let Err(e) = hm.save_cancelled_entry(file_name, text, false) {
-            error!("Failed to save the cancelled recording to History: {}", e);
+        match hm.save_cancelled_entry(file_name, text, false) {
+            Ok(_) => settle_spool(spool.as_deref()),
+            Err(e) => error!("Failed to save the cancelled recording to History: {}", e),
         }
     });
+}
+
+/// For a take that came back without audio: its spool goes only if it is
+/// empty too; otherwise the recorder failed and the spool is the take.
+fn settle_empty_spool(spool: Option<&std::path::Path>) {
+    if let Some(spool) = spool {
+        crate::managers::spool::settle_empty(spool);
+    }
+}
+
+/// Removes a take's spool once the take is in History. Until then the spool
+/// is what a crash recovers.
+fn settle_spool(spool: Option<&std::path::Path>) {
+    if let Some(spool) = spool {
+        crate::managers::spool::settle(spool);
+    }
 }
 
 /// Records a cancelled take whose audio is already saved as `file_name`.
@@ -697,12 +720,14 @@ fn keep_saved_cancelled_recording(
     file_name: String,
     text: String,
     post_process_requested: bool,
+    spool: Option<&std::path::Path>,
 ) {
     if !wav_saved {
         return;
     }
-    if let Err(e) = hm.save_cancelled_entry(file_name, text, post_process_requested) {
-        error!("Failed to save the cancelled recording to History: {}", e);
+    match hm.save_cancelled_entry(file_name, text, post_process_requested) {
+        Ok(_) => settle_spool(spool),
+        Err(e) => error!("Failed to save the cancelled recording to History: {}", e),
     }
 }
 
@@ -1024,7 +1049,7 @@ impl ShortcutAction for TranscribeAction {
             );
 
             let stop_recording_time = Instant::now();
-            if let Some(samples) = rm.stop_recording(&binding_id, cancel_generation) {
+            if let Some((samples, spool)) = rm.stop_recording(&binding_id, cancel_generation) {
                 // Read now: by the time transcribing ends, another take may
                 // have replaced it.
                 let input_silent = rm.last_input_silent();
@@ -1039,7 +1064,7 @@ impl ShortcutAction for TranscribeAction {
                     debug!("Transcription operation cancelled after recording stop");
                     tm.cancel_stream();
                     // The audio is the one thing the cancel must not lose.
-                    keep_cancelled_recording(&ah, samples, String::new());
+                    keep_cancelled_recording(&ah, samples, String::new(), spool);
                     utils::hide_recording_overlay(&ah);
                     set_tray_state(&ah, TrayIconState::Idle);
                     return;
@@ -1047,6 +1072,7 @@ impl ShortcutAction for TranscribeAction {
 
                 if samples.is_empty() {
                     debug!("Recording produced no audio samples; skipping persistence");
+                    settle_empty_spool(spool.as_deref());
                     // Tear down any streaming worker so its channel doesn't leak
                     // and block the next start_stream.
                     tm.cancel_stream();
@@ -1102,6 +1128,7 @@ impl ShortcutAction for TranscribeAction {
                             file_name,
                             text,
                             post_process,
+                            spool.as_deref(),
                         );
                         utils::hide_recording_overlay(&ah);
                         set_tray_state(&ah, TrayIconState::Idle);
@@ -1147,6 +1174,7 @@ impl ShortcutAction for TranscribeAction {
                                     file_name,
                                     transcription,
                                     post_process,
+                                    spool.as_deref(),
                                 );
                                 utils::hide_recording_overlay(&ah);
                                 set_tray_state(&ah, TrayIconState::Idle);
@@ -1164,6 +1192,7 @@ impl ShortcutAction for TranscribeAction {
                                     file_name,
                                     transcription,
                                     post_process,
+                                    spool.as_deref(),
                                 );
                                 utils::hide_recording_overlay(&ah);
                                 set_tray_state(&ah, TrayIconState::Idle);
@@ -1172,7 +1201,7 @@ impl ShortcutAction for TranscribeAction {
 
                             // Save to history if WAV was saved
                             if wav_saved {
-                                if let Err(err) = hm.save_entry(
+                                match hm.save_entry(
                                     file_name,
                                     history_text(&get_settings(&ah), transcription),
                                     post_process,
@@ -1180,7 +1209,8 @@ impl ShortcutAction for TranscribeAction {
                                     processed.post_process_prompt.clone(),
                                     language,
                                 ) {
-                                    error!("Failed to save history entry: {}", err);
+                                    Ok(_) => settle_spool(spool.as_deref()),
+                                    Err(err) => error!("Failed to save history entry: {}", err),
                                 }
                             }
 
@@ -1327,6 +1357,7 @@ impl ShortcutAction for TranscribeAction {
                                     file_name,
                                     String::new(),
                                     post_process,
+                                    spool.as_deref(),
                                 );
                                 utils::hide_recording_overlay(&ah);
                                 set_tray_state(&ah, TrayIconState::Idle);
@@ -1344,7 +1375,7 @@ impl ShortcutAction for TranscribeAction {
                             );
                             // Save entry with empty text so user can retry
                             if wav_saved {
-                                if let Err(save_err) = hm.save_entry(
+                                match hm.save_entry(
                                     file_name,
                                     String::new(),
                                     post_process,
@@ -1352,7 +1383,10 @@ impl ShortcutAction for TranscribeAction {
                                     None,
                                     None,
                                 ) {
-                                    error!("Failed to save failed history entry: {}", save_err);
+                                    Ok(_) => settle_spool(spool.as_deref()),
+                                    Err(save_err) => {
+                                        error!("Failed to save failed history entry: {}", save_err)
+                                    }
                                 }
                             }
                             set_tray_state(&ah, TrayIconState::Idle);

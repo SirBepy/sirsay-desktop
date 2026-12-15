@@ -378,21 +378,43 @@ impl HistoryManager {
     /// Retention never removes it (only deleting it does); never
     /// post-processed.
     pub fn save_file_entry(&self, file_name: String, source_name: String) -> Result<HistoryEntry> {
+        self.save_recovered_entry(file_name, source_name, false, Utc::now().timestamp())
+    }
+
+    /// Like [`Self::save_file_entry`], for a take recovered after a forced
+    /// close: it is dated when it was recorded, and keeps whether its shortcut
+    /// asked for cleanup.
+    pub fn save_recovered_entry(
+        &self,
+        file_name: String,
+        source_name: String,
+        post_process_requested: bool,
+        timestamp: i64,
+    ) -> Result<HistoryEntry> {
         self.insert_entry(HistoryEntry {
             id: 0,
             file_name,
-            timestamp: Utc::now().timestamp(),
+            timestamp,
             saved: false,
             title: String::new(),
             transcription_text: String::new(),
             post_processed_text: None,
             post_process_prompt: None,
-            post_process_requested: false,
+            post_process_requested,
             source_name: Some(source_name),
             language: None,
             language_source: None,
             cancelled: false,
         })
+    }
+
+    /// Whether an entry already owns the recording `file_name`.
+    pub fn has_file_name(&self, file_name: &str) -> Result<bool> {
+        Ok(self.get_connection()?.query_row(
+            "SELECT COUNT(*) > 0 FROM transcription_history WHERE file_name = ?1",
+            [file_name],
+            |row| row.get(0),
+        )?)
     }
 
     /// Insert `entry`, filling in its id and title, and announce it.
