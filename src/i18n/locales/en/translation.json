@@ -18,6 +18,7 @@
     "advanced": "Advanced",
     "postProcessing": "Post Process",
     "history": "History",
+    "glossary": "Glossary",
     "debug": "Debug",
     "about": "About"
   },
@@ -611,14 +612,6 @@
           "sec15": "After 15 seconds (Debug)"
         }
       },
-      "customWords": {
-        "title": "Custom Words",
-        "description": "Help supported models recognize names and specialized terms. Fuzzy correction is currently limited to words using A–Z and numbers.",
-        "placeholder": "Add a word",
-        "add": "Add",
-        "remove": "Remove {{word}}",
-        "duplicate": "\"{{word}}\" already exists"
-      },
       "voiceActivityDetection": {
         "title": "Voice Activity Detection",
         "description": "Filter silence from recordings. Streaming-capable models use a longer VAD tail; disabling VAD records raw audio."
@@ -752,7 +745,15 @@
       "showMore": "Show more",
       "showLess": "Show less",
       "dropTitle": "Drop to transcribe",
-      "dropDescription": "It'll show up in History."
+      "dropDescription": "It'll show up in History.",
+      "edit": "Edit text",
+      "editHint": "Corrected spellings are added to the Glossary. Ctrl+Enter saves, Esc cancels.",
+      "editSave": "Save",
+      "editCancel": "Cancel",
+      "editError": "Could not save the edit.",
+      "learnedOne": "Learned: {{heard}} → {{write}}",
+      "learnedMany": "Learned {{count}} words",
+      "undoLearned": "Undo"
     },
     "debug": {
       "title": "Debug",
@@ -933,6 +934,29 @@
           "description": "High-performance tensor library for on-device machine learning inference",
           "details": "Handy's local speech-to-text is built on transcribe.cpp and ggml. Thanks to the amazing work by Georgi Gerganov and contributors."
         }
+      }
+    },
+    "glossary": {
+      "title": "Glossary",
+      "description": "Words you spell your own way, like project names. Handy writes them your way, also after the cleanup. When you correct a transcription in History, the corrected words are added here.",
+      "add": "Add word",
+      "empty": "No words yet. Add one, or correct a transcription in History and Handy learns it.",
+      "writeLabel": "Write",
+      "writePlaceholder": "How it is spelled, for example SirSay",
+      "heardLabel": "Heard as (optional, separate with commas)",
+      "heardPlaceholder": "Cersei, sir say",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit {{word}}",
+      "delete": "Delete {{word}}",
+      "learned": "Learned",
+      "heardAs": "Heard as: {{heard}}",
+      "matchedBySound": "Matched by sound",
+      "errors": {
+        "empty": "Type the spelling first.",
+        "too_long": "That is too long.",
+        "duplicate": "\"{{word}}\" is already in the glossary.",
+        "saveFailed": "Could not save the glossary entry."
       }
     }
   },

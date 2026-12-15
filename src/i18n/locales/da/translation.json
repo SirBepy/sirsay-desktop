@@ -18,6 +18,7 @@
     "advanced": "Avanceret",
     "postProcessing": "Efterbehandling",
     "history": "Historik",
+    "glossary": "Glossary",
     "debug": "Fejlfinding",
     "about": "Om"
   },
@@ -611,14 +612,6 @@
           "sec15": "Efter 15 sekunder (fejlfinding)"
         }
       },
-      "customWords": {
-        "title": "Brugerdefinerede ord",
-        "description": "Hjælp understøttede modeller med at genkende navne og specialiserede udtryk. Fuzzy-korrektion er i øjeblikket begrænset til ord, der bruger A-Z og tal.",
-        "placeholder": "Tilføj et ord",
-        "add": "Tilføj",
-        "remove": "Fjern {{word}}",
-        "duplicate": "\"{{word}}\" findes allerede"
-      },
       "voiceActivityDetection": {
         "title": "Stemmeaktivitetsdetektion",
         "description": "Filtrer stilhed fra optagelser. Streaming-modeller bruger en længere VAD-hale; deaktivering af VAD optager rå lyd."
@@ -752,7 +745,15 @@
       "showMore": "Vis mere",
       "showLess": "Vis mindre",
       "dropTitle": "Slip for at transskribere",
-      "dropDescription": "Den vises i historikken."
+      "dropDescription": "Den vises i historikken.",
+      "edit": "Edit text",
+      "editHint": "Corrected spellings are added to the Glossary. Ctrl+Enter saves, Esc cancels.",
+      "editSave": "Save",
+      "editCancel": "Cancel",
+      "editError": "Could not save the edit.",
+      "learnedOne": "Learned: {{heard}} → {{write}}",
+      "learnedMany": "Learned {{count}} words",
+      "undoLearned": "Undo"
     },
     "debug": {
       "title": "Fejlfinding",
@@ -933,6 +934,29 @@
           "description": "Højtydende tensor-bibliotek til maskinlæringsinferens på enheden",
           "details": "Handys lokale tale-til-tekst funktionalitet er bygget på transcribe.cpp og ggml. Tak for det fantastiske arbejde af Georgi Gerganov og bidragyderne."
         }
+      }
+    },
+    "glossary": {
+      "title": "Glossary",
+      "description": "Words you spell your own way, like project names. Handy writes them your way, also after the cleanup. When you correct a transcription in History, the corrected words are added here.",
+      "add": "Add word",
+      "empty": "No words yet. Add one, or correct a transcription in History and Handy learns it.",
+      "writeLabel": "Write",
+      "writePlaceholder": "How it is spelled, for example SirSay",
+      "heardLabel": "Heard as (optional, separate with commas)",
+      "heardPlaceholder": "Cersei, sir say",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit {{word}}",
+      "delete": "Delete {{word}}",
+      "learned": "Learned",
+      "heardAs": "Heard as: {{heard}}",
+      "matchedBySound": "Matched by sound",
+      "errors": {
+        "empty": "Type the spelling first.",
+        "too_long": "That is too long.",
+        "duplicate": "\"{{word}}\" is already in the glossary.",
+        "saveFailed": "Could not save the glossary entry."
       }
     }
   },

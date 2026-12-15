@@ -18,6 +18,7 @@
     "advanced": "Pokročilé",
     "postProcessing": "Následné zpracování",
     "history": "Historie",
+    "glossary": "Glossary",
     "debug": "Ladění",
     "about": "O aplikaci"
   },
@@ -611,14 +612,6 @@
           "sec15": "Po 15 sekundách (Debug)"
         }
       },
-      "customWords": {
-        "title": "Vlastní slova",
-        "description": "Pomozte podporovaným modelům rozpoznávat jména a odborné termíny. Přibližné opravy jsou v současnosti omezeny na slova obsahující písmena A–Z a číslice.",
-        "placeholder": "Přidat slovo",
-        "add": "Přidat",
-        "remove": "Odebrat {{word}}",
-        "duplicate": "\"{{word}}\" již existuje"
-      },
       "voiceActivityDetection": {
         "title": "Detekce hlasové aktivity",
         "description": "Odfiltruje ticho z nahrávek. Modely podporující streaming používají delší doběh VAD; vypnutí VAD nahrává surový zvuk."
@@ -752,7 +745,15 @@
       "showMore": "Zobrazit více",
       "showLess": "Zobrazit méně",
       "dropTitle": "Pusťte pro přepis",
-      "dropDescription": "Zobrazí se v historii."
+      "dropDescription": "Zobrazí se v historii.",
+      "edit": "Edit text",
+      "editHint": "Corrected spellings are added to the Glossary. Ctrl+Enter saves, Esc cancels.",
+      "editSave": "Save",
+      "editCancel": "Cancel",
+      "editError": "Could not save the edit.",
+      "learnedOne": "Learned: {{heard}} → {{write}}",
+      "learnedMany": "Learned {{count}} words",
+      "undoLearned": "Undo"
     },
     "debug": {
       "title": "Ladění",
@@ -933,6 +934,29 @@
           "description": "Vysoce výkonné inferenční zpracování modelu automatického rozpoznávání řeči Whisper od OpenAI",
           "details": "Handy používá ggml pro rychlé lokální zpracování řeči na text. Díky skvělé práci Georgiho Gerganova a přispěvatelů."
         }
+      }
+    },
+    "glossary": {
+      "title": "Glossary",
+      "description": "Words you spell your own way, like project names. Handy writes them your way, also after the cleanup. When you correct a transcription in History, the corrected words are added here.",
+      "add": "Add word",
+      "empty": "No words yet. Add one, or correct a transcription in History and Handy learns it.",
+      "writeLabel": "Write",
+      "writePlaceholder": "How it is spelled, for example SirSay",
+      "heardLabel": "Heard as (optional, separate with commas)",
+      "heardPlaceholder": "Cersei, sir say",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit {{word}}",
+      "delete": "Delete {{word}}",
+      "learned": "Learned",
+      "heardAs": "Heard as: {{heard}}",
+      "matchedBySound": "Matched by sound",
+      "errors": {
+        "empty": "Type the spelling first.",
+        "too_long": "That is too long.",
+        "duplicate": "\"{{word}}\" is already in the glossary.",
+        "saveFailed": "Could not save the glossary entry."
       }
     }
   },

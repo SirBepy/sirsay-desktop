@@ -18,6 +18,7 @@
     "advanced": "Erweitert",
     "postProcessing": "Nachbearbeitung",
     "history": "Verlauf",
+    "glossary": "Glossary",
     "debug": "Debug",
     "about": "Info"
   },
@@ -611,14 +612,6 @@
           "sec15": "Nach 15 Sekunden (Debug)"
         }
       },
-      "customWords": {
-        "title": "Benutzerdefinierte Wörter",
-        "description": "Hilf unterstützten Modellen, Namen und Fachbegriffe zu erkennen. Die unscharfe Korrektur ist derzeit auf Wörter mit den Buchstaben A–Z und Zahlen beschränkt.",
-        "placeholder": "Wort hinzufügen",
-        "add": "Hinzufügen",
-        "remove": "{{word}} entfernen",
-        "duplicate": "\"{{word}}\" existiert bereits"
-      },
       "voiceActivityDetection": {
         "title": "Sprachaktivitätserkennung (VAD)",
         "description": "Filtert Stille aus Aufnahmen. Streamingfähige Modelle verwenden ein längeres VAD-Ende; das Deaktivieren von VAD nimmt Rohaudio auf."
@@ -752,7 +745,15 @@
       "showMore": "Mehr anzeigen",
       "showLess": "Weniger anzeigen",
       "dropTitle": "Zum Transkribieren ablegen",
-      "dropDescription": "Es erscheint im Verlauf."
+      "dropDescription": "Es erscheint im Verlauf.",
+      "edit": "Edit text",
+      "editHint": "Corrected spellings are added to the Glossary. Ctrl+Enter saves, Esc cancels.",
+      "editSave": "Save",
+      "editCancel": "Cancel",
+      "editError": "Could not save the edit.",
+      "learnedOne": "Learned: {{heard}} → {{write}}",
+      "learnedMany": "Learned {{count}} words",
+      "undoLearned": "Undo"
     },
     "debug": {
       "title": "Debug",
@@ -933,6 +934,29 @@
           "description": "Hochleistungs-Inferenz des Whisper-Spracherkennungsmodells von OpenAI",
           "details": "Handy verwendet ggml für schnelle, lokale Sprach-zu-Text-Verarbeitung. Dank an Georgi Gerganov und die Mitwirkenden für ihre großartige Arbeit."
         }
+      }
+    },
+    "glossary": {
+      "title": "Glossary",
+      "description": "Words you spell your own way, like project names. Handy writes them your way, also after the cleanup. When you correct a transcription in History, the corrected words are added here.",
+      "add": "Add word",
+      "empty": "No words yet. Add one, or correct a transcription in History and Handy learns it.",
+      "writeLabel": "Write",
+      "writePlaceholder": "How it is spelled, for example SirSay",
+      "heardLabel": "Heard as (optional, separate with commas)",
+      "heardPlaceholder": "Cersei, sir say",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit {{word}}",
+      "delete": "Delete {{word}}",
+      "learned": "Learned",
+      "heardAs": "Heard as: {{heard}}",
+      "matchedBySound": "Matched by sound",
+      "errors": {
+        "empty": "Type the spelling first.",
+        "too_long": "That is too long.",
+        "duplicate": "\"{{word}}\" is already in the glossary.",
+        "saveFailed": "Could not save the glossary entry."
       }
     }
   },

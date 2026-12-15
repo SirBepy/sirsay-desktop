@@ -13,13 +13,15 @@ import {
   FileAudio,
   FilePlus,
   FolderOpen,
+  Pencil,
   RotateCcw,
   Star,
   Trash2,
   X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { notify } from "@/stores/noticeStore";
+import { notify, useNoticeStore } from "@/stores/noticeStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 import {
   commands,
   events,
@@ -34,6 +36,7 @@ import {
 import { formatDateTime } from "@/utils/dateFormat";
 import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
 import { Button } from "../../ui/Button";
+import { Textarea } from "../../ui/Textarea";
 import { copyToClipboard } from "./clipboard";
 import { isUntranscribedCancel } from "./entryState";
 import {
@@ -248,6 +251,42 @@ export const HistorySettings: React.FC = () => {
     }
   };
 
+  // Saves a correction. What the glossary learned from it is told in a toast
+  // with an Undo, so learning never waits for an answer.
+  const editEntry = async (id: number, text: string) => {
+    const result = await commands.editHistoryEntry(id, text);
+    if (result.status !== "ok") {
+      throw new Error(String(result.error));
+    }
+    const { entry, learned } = result.data;
+    setEntries((prev) => prev.map((e) => (e.id === id ? entry : e)));
+    if (learned.length === 0) return;
+
+    const refreshSettings = useSettingsStore.getState().refreshSettings;
+    await refreshSettings();
+    const pairs = learned.map((l) => `${l.heard} → ${l.write}`);
+    notify({
+      level: "info",
+      title:
+        learned.length === 1
+          ? t("settings.history.learnedOne", {
+              heard: learned[0].heard,
+              write: learned[0].write,
+            })
+          : t("settings.history.learnedMany", { count: learned.length }),
+      detail: learned.length === 1 ? undefined : pairs.join(", "),
+      action: {
+        label: t("settings.history.undoLearned"),
+        onClick: () => {
+          void commands
+            .undoLearnedWords(learned)
+            .then(refreshSettings)
+            .finally(() => useNoticeStore.getState().hide());
+        },
+      },
+    });
+  };
+
   const getAudioUrl = useCallback(
     async (fileName: string) => {
       try {
@@ -333,6 +372,7 @@ export const HistorySettings: React.FC = () => {
                 job={jobs[entry.id]}
                 onToggleSaved={() => toggleSaved(entry.id)}
                 onCopyText={() => copyToClipboard(entry.transcription_text)}
+                onEditText={(text) => editEntry(entry.id, text)}
                 getAudioUrl={getAudioUrl}
                 deleteAudio={deleteAudioEntry}
                 retryTranscription={commands.retryHistoryEntryTranscription}
@@ -382,6 +422,7 @@ interface HistoryEntryProps {
   job?: ActiveJobStatus;
   onToggleSaved: () => void;
   onCopyText: () => Promise<boolean>;
+  onEditText: (text: string) => Promise<void>;
   getAudioUrl: (fileName: string) => Promise<string | null>;
   deleteAudio: (id: number) => Promise<void>;
   retryTranscription: (id: number) => Promise<void>;
@@ -393,6 +434,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   job,
   onToggleSaved,
   onCopyText,
+  onEditText,
   getAudioUrl,
   deleteAudio,
   retryTranscription,
@@ -403,6 +445,9 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   // Pressed cancel: a running job stops after its current chunk.
   const [cancelling, setCancelling] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
   const [overflows, setOverflows] = useState(false);
   const textRef = useRef<HTMLParagraphElement>(null);
 
@@ -444,6 +489,29 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
 
     setShowCopied(true);
     setTimeout(() => setShowCopied(false), 2000);
+  };
+
+  const startEditing = () => {
+    setDraft(entry.transcription_text);
+    setEditing(true);
+  };
+
+  const saveEdit = async () => {
+    if (draft.trim().length === 0 || savingEdit) return;
+    if (draft === entry.transcription_text) {
+      setEditing(false);
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await onEditText(draft);
+      setEditing(false);
+    } catch (error) {
+      console.error("Failed to save the edit:", error);
+      notify({ title: t("settings.history.editError") });
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const handleDeleteEntry = async () => {
@@ -499,6 +567,13 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             )}
           </IconButton>
           <IconButton
+            onClick={startEditing}
+            disabled={!hasTranscription || retrying || editing}
+            title={t("settings.history.edit")}
+          >
+            <Pencil width={16} height={16} />
+          </IconButton>
+          <IconButton
             onClick={onToggleSaved}
             active={entry.saved}
             title={
@@ -545,7 +620,47 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
         </div>
       </div>
 
-      <div className="flex flex-col items-start gap-1 pb-2">
+      {editing && (
+        <div className="flex flex-col gap-2 pb-2">
+          <Textarea
+            variant="compact"
+            autoFocus
+            className="w-full font-normal"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setEditing(false);
+              } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                void saveEdit();
+              }
+            }}
+            aria-label={t("settings.history.edit")}
+          />
+          <p className="text-xs text-ink-3">{t("settings.history.editHint")}</p>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setEditing(false)}
+            >
+              {t("settings.history.editCancel")}
+            </Button>
+            <Button
+              size="sm"
+              onClick={saveEdit}
+              disabled={draft.trim().length === 0 || savingEdit}
+            >
+              {t("settings.history.editSave")}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <div
+        className={`flex flex-col items-start gap-1 pb-2 ${editing ? "hidden" : ""}`}
+      >
         <p
           ref={textRef}
           className={`italic text-sm w-full ${

@@ -18,6 +18,7 @@
     "advanced": "詳細設定",
     "postProcessing": "後処理",
     "history": "履歴",
+    "glossary": "Glossary",
     "debug": "デバッグ",
     "about": "概要"
   },
@@ -611,14 +612,6 @@
           "sec15": "15秒後 (デバッグ)"
         }
       },
-      "customWords": {
-        "title": "カスタム単語",
-        "description": "対応モデルが名前や専門用語を認識しやすくします。あいまい補正は現在、A～Zの英字と数字を使用する単語に限定されています。",
-        "placeholder": "単語を追加",
-        "add": "追加",
-        "remove": "{{word}}を削除",
-        "duplicate": "「{{word}}」は既に存在します"
-      },
       "voiceActivityDetection": {
         "title": "音声区間検出 (VAD)",
         "description": "録音から無音部分を除去します。ストリーミング対応モデルはより長い音声検出区間を使用します。VAD を無効にすると音声をそのまま録音します。"
@@ -752,7 +745,15 @@
       "showMore": "もっと見る",
       "showLess": "閉じる",
       "dropTitle": "ドロップして文字起こし",
-      "dropDescription": "履歴に表示されます。"
+      "dropDescription": "履歴に表示されます。",
+      "edit": "Edit text",
+      "editHint": "Corrected spellings are added to the Glossary. Ctrl+Enter saves, Esc cancels.",
+      "editSave": "Save",
+      "editCancel": "Cancel",
+      "editError": "Could not save the edit.",
+      "learnedOne": "Learned: {{heard}} → {{write}}",
+      "learnedMany": "Learned {{count}} words",
+      "undoLearned": "Undo"
     },
     "debug": {
       "title": "デバッグ",
@@ -933,6 +934,29 @@
           "description": "オンデバイス機械学習推論のための高性能テンソルライブラリ",
           "details": "Handy のローカルの音声からテキストへの文字起こしは transcribe.cpp と ggml を基盤としています。Georgi Gerganov 氏と貢献者の皆様の素晴らしい仕事に感謝します。"
         }
+      }
+    },
+    "glossary": {
+      "title": "Glossary",
+      "description": "Words you spell your own way, like project names. Handy writes them your way, also after the cleanup. When you correct a transcription in History, the corrected words are added here.",
+      "add": "Add word",
+      "empty": "No words yet. Add one, or correct a transcription in History and Handy learns it.",
+      "writeLabel": "Write",
+      "writePlaceholder": "How it is spelled, for example SirSay",
+      "heardLabel": "Heard as (optional, separate with commas)",
+      "heardPlaceholder": "Cersei, sir say",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit {{word}}",
+      "delete": "Delete {{word}}",
+      "learned": "Learned",
+      "heardAs": "Heard as: {{heard}}",
+      "matchedBySound": "Matched by sound",
+      "errors": {
+        "empty": "Type the spelling first.",
+        "too_long": "That is too long.",
+        "duplicate": "\"{{word}}\" is already in the glossary.",
+        "saveFailed": "Could not save the glossary entry."
       }
     }
   },

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { X } from "lucide-react";
+import { CircleCheck, X } from "lucide-react";
 import type { NoticeLevel } from "@/bindings";
 import { NoticeBadgeIcon } from "@/components/icons/NoticeBadgeIcon";
 import { noticeDisplay } from "@/lib/notices";
@@ -10,7 +10,7 @@ import { type LocalNotice, useNoticeStore } from "@/stores/noticeStore";
 const TOAST_MS = 8000;
 
 interface NoticeRowProps {
-  level: NoticeLevel;
+  level: NoticeLevel | "info";
   title: string;
   explanation?: string;
   detail?: string | null;
@@ -27,11 +27,23 @@ const NoticeRow: React.FC<NoticeRowProps> = ({
   onDismiss,
 }) => {
   const { t } = useTranslation();
-  const color = level === "error" ? "text-error" : "text-warning";
+  const color =
+    level === "error"
+      ? "text-error"
+      : level === "info"
+        ? "text-ink-2"
+        : "text-warning";
 
   return (
     <div className="flex items-start gap-2.5 px-3 py-2.5">
-      <NoticeBadgeIcon className={`mt-[3px] h-3.5 w-3.5 shrink-0 ${color}`} />
+      {level === "info" ? (
+        <CircleCheck
+          className={`mt-[3px] h-3.5 w-3.5 shrink-0 ${color}`}
+          aria-hidden="true"
+        />
+      ) : (
+        <NoticeBadgeIcon className={`mt-[3px] h-3.5 w-3.5 shrink-0 ${color}`} />
+      )}
       <div className="min-w-0 flex-1 select-text break-words">
         <p className="text-sm font-medium text-text">{title}</p>
         {explanation && <p className="mt-0.5">{explanation}</p>}

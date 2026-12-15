@@ -551,6 +551,42 @@ impl HistoryManager {
         )?)
     }
 
+    /// Replace the text of entry `id` with what the user corrected it to, and
+    /// announce it. Only the shown text changes: the audio, the language and
+    /// the post-processing record stay as they were.
+    pub fn edit_text(&self, id: i64, text: String) -> Result<HistoryEntry> {
+        let conn = self.get_connection()?;
+        let entry = Self::write_edited_text(&conn, id, text)?;
+
+        if let Err(e) = (HistoryUpdatePayload::Updated {
+            entry: entry.clone(),
+        })
+        .emit(&self.app_handle)
+        {
+            error!("Failed to emit history-updated event: {}", e);
+        }
+
+        Ok(entry)
+    }
+
+    fn write_edited_text(conn: &Connection, id: i64, text: String) -> Result<HistoryEntry> {
+        if text.trim().is_empty() {
+            return Err(anyhow!("A History entry cannot be edited to nothing"));
+        }
+        let updated = conn.execute(
+            "UPDATE transcription_history SET transcription_text = ?1 WHERE id = ?2",
+            params![text, id],
+        )?;
+        if updated == 0 {
+            return Err(anyhow!("History entry {} not found", id));
+        }
+        Ok(conn.query_row(
+            &format!("SELECT {ENTRY_COLUMNS} FROM transcription_history WHERE id = ?1"),
+            params![id],
+            Self::map_history_entry,
+        )?)
+    }
+
     pub fn cleanup_old_entries(&self) -> Result<()> {
         let retention_period = crate::settings::get_recording_retention_period(&self.app_handle);
 
@@ -1053,6 +1089,24 @@ mod tests {
         // Old cancel time: it must not rank as the oldest dictation and be
         // pruned by the next one.
         assert!(updated.timestamp > 7);
+    }
+
+    #[test]
+    fn editing_an_entry_changes_only_its_text() {
+        let conn = setup_conn();
+        insert_entry(&conn, 50, "tell Cersei", Some("Tell Cersei."));
+        let id: i64 = conn
+            .query_row("SELECT id FROM transcription_history", [], |r| r.get(0))
+            .unwrap();
+
+        let edited =
+            HistoryManager::write_edited_text(&conn, id, "tell SirSay".to_string()).unwrap();
+        assert_eq!(edited.transcription_text, "tell SirSay");
+        assert_eq!(edited.timestamp, 50);
+        assert_eq!(edited.post_processed_text.as_deref(), Some("Tell Cersei."));
+
+        assert!(HistoryManager::write_edited_text(&conn, id, "  ".to_string()).is_err());
+        assert!(HistoryManager::write_edited_text(&conn, id + 1, "x".to_string()).is_err());
     }
 
     #[test]

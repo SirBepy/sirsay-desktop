@@ -18,6 +18,7 @@
     "advanced": "Speciális",
     "postProcessing": "Utófeldolgozás",
     "history": "Előzmények",
+    "glossary": "Glossary",
     "debug": "Hibakeresés",
     "about": "Névjegy"
   },
@@ -611,14 +612,6 @@
           "sec15": "15 mp után (hibakeresés)"
         }
       },
-      "customWords": {
-        "title": "Egyéni szavak",
-        "description": "Segít a támogatott modelleknek felismerni a neveket és a szakkifejezéseket. A közelítő javítás jelenleg csak az A–Z betűket és számokat tartalmazó szavakra működik.",
-        "placeholder": "Szó hozzáadása",
-        "add": "Hozzáadás",
-        "remove": "Eltávolítás: {{word}}",
-        "duplicate": "„{{word}}” már szerepel a listában"
-      },
       "voiceActivityDetection": {
         "title": "Hangaktivitás-észlelés",
         "description": "A csend kiszűrése a felvételekből. A valós idejű modellek hosszabb VAD-lecsengést használnak; ha kikapcsolod a VAD-ot, a nyers hangot rögzíti."
@@ -752,7 +745,15 @@
       "showMore": "Több megjelenítése",
       "showLess": "Kevesebb megjelenítése",
       "dropTitle": "Engedd el az átíráshoz",
-      "dropDescription": "Megjelenik az Előzményekben."
+      "dropDescription": "Megjelenik az Előzményekben.",
+      "edit": "Edit text",
+      "editHint": "Corrected spellings are added to the Glossary. Ctrl+Enter saves, Esc cancels.",
+      "editSave": "Save",
+      "editCancel": "Cancel",
+      "editError": "Could not save the edit.",
+      "learnedOne": "Learned: {{heard}} → {{write}}",
+      "learnedMany": "Learned {{count}} words",
+      "undoLearned": "Undo"
     },
     "debug": {
       "title": "Hibakeresés",
@@ -933,6 +934,29 @@
           "description": "Nagy teljesítményű tenzorkönyvtár gépi tanulási modellek eszközön történő futtatásához",
           "details": "A Handy helyi beszédfelismerése a transcribe.cpp-re és a ggml-re épül. Köszönet Georgi Gerganov és a közreműködők csodálatos munkájáért."
         }
+      }
+    },
+    "glossary": {
+      "title": "Glossary",
+      "description": "Words you spell your own way, like project names. Handy writes them your way, also after the cleanup. When you correct a transcription in History, the corrected words are added here.",
+      "add": "Add word",
+      "empty": "No words yet. Add one, or correct a transcription in History and Handy learns it.",
+      "writeLabel": "Write",
+      "writePlaceholder": "How it is spelled, for example SirSay",
+      "heardLabel": "Heard as (optional, separate with commas)",
+      "heardPlaceholder": "Cersei, sir say",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit {{word}}",
+      "delete": "Delete {{word}}",
+      "learned": "Learned",
+      "heardAs": "Heard as: {{heard}}",
+      "matchedBySound": "Matched by sound",
+      "errors": {
+        "empty": "Type the spelling first.",
+        "too_long": "That is too long.",
+        "duplicate": "\"{{word}}\" is already in the glossary.",
+        "saveFailed": "Could not save the glossary entry."
       }
     }
   },

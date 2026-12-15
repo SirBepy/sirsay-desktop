@@ -18,6 +18,7 @@
     "advanced": "Լրացուցիչ",
     "postProcessing": "Հետմշակում",
     "history": "Պատմություն",
+    "glossary": "Glossary",
     "debug": "Վրիպազերծում",
     "about": "Ծրագրի մասին"
   },
@@ -611,14 +612,6 @@
           "sec15": "15 վայրկյան անց (Վրիպազերծում)"
         }
       },
-      "customWords": {
-        "title": "Հատուկ բառեր",
-        "description": "Օգնեք աջակցվող մոդելներին ճանաչել անուններ և մասնագիտական տերմիններ։ Մոտավոր ուղղումը ներկայումս գործում է միայն A–Z տառերով և թվերով գրված բառերի համար։",
-        "placeholder": "Ավելացնել բառ",
-        "add": "Ավելացնել",
-        "remove": "Հեռացնել «{{word}}» բառը",
-        "duplicate": "«{{word}}» բառն արդեն կա"
-      },
       "voiceActivityDetection": {
         "title": "Ձայնային ակտիվության հայտնաբերում",
         "description": "Ձայնագրություններից զտում է լռությունը։ Հոսքային մոդելներն օգտագործում են VAD-ի ավելի երկար պոչային հատված, իսկ VAD-ն անջատելու դեպքում ձայնագրվում է չմշակված ձայն։"
@@ -752,7 +745,15 @@
       "showMore": "Ցույց տալ ավելին",
       "showLess": "Ցույց տալ ավելի քիչ",
       "dropTitle": "Բաց թողեք՝ տառադարձելու համար",
-      "dropDescription": "Այն կհայտնվի Պատմությունում։"
+      "dropDescription": "Այն կհայտնվի Պատմությունում։",
+      "edit": "Edit text",
+      "editHint": "Corrected spellings are added to the Glossary. Ctrl+Enter saves, Esc cancels.",
+      "editSave": "Save",
+      "editCancel": "Cancel",
+      "editError": "Could not save the edit.",
+      "learnedOne": "Learned: {{heard}} → {{write}}",
+      "learnedMany": "Learned {{count}} words",
+      "undoLearned": "Undo"
     },
     "debug": {
       "title": "Վրիպազերծում",
@@ -933,6 +934,29 @@
           "description": "Բարձր արտադրողականությամբ թենզորային գրադարան՝ սարքի վրա մեքենայական ուսուցման արտածման համար",
           "details": "Handy-ի տեղային խոսքից տեքստ փոխակերպումը կառուցված է transcribe.cpp-ի և ggml-ի վրա։ Շնորհակալություն Գեորգի Գերգանովին և մշակման մասնակիցներին՝ հրաշալի աշխատանքի համար։"
         }
+      }
+    },
+    "glossary": {
+      "title": "Glossary",
+      "description": "Words you spell your own way, like project names. Handy writes them your way, also after the cleanup. When you correct a transcription in History, the corrected words are added here.",
+      "add": "Add word",
+      "empty": "No words yet. Add one, or correct a transcription in History and Handy learns it.",
+      "writeLabel": "Write",
+      "writePlaceholder": "How it is spelled, for example SirSay",
+      "heardLabel": "Heard as (optional, separate with commas)",
+      "heardPlaceholder": "Cersei, sir say",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit {{word}}",
+      "delete": "Delete {{word}}",
+      "learned": "Learned",
+      "heardAs": "Heard as: {{heard}}",
+      "matchedBySound": "Matched by sound",
+      "errors": {
+        "empty": "Type the spelling first.",
+        "too_long": "That is too long.",
+        "duplicate": "\"{{word}}\" is already in the glossary.",
+        "saveFailed": "Could not save the glossary entry."
       }
     }
   },

@@ -10,7 +10,8 @@ import {
 /** A message from the frontend, so the backend doesn't hold it. */
 export interface LocalNotice {
   id: string;
-  level: NoticeLevel;
+  /** "info" is good news with something to undo: it is not a problem. */
+  level: NoticeLevel | "info";
   title: string;
   detail?: string;
   action?: { label: string; onClick: () => void };
@@ -21,7 +22,7 @@ export interface LocalNotice {
 export interface NotifyOptions {
   title: string;
   detail?: string;
-  level?: NoticeLevel;
+  level?: LocalNotice["level"];
   action?: LocalNotice["action"];
   /**
    * Keeps the notice in the footer until it's dismissed or cleared with this

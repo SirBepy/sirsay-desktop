@@ -1386,7 +1386,7 @@ fn run_setup(info: &LoadedInfo, settings: &AppSettings, language: LanguageDecisi
         task: run_plan.task,
         language: run_plan.language,
         target_language: run_plan.target_language,
-        vocabulary: vocabulary_for_model(info.supports_vocabulary, &settings.custom_words),
+        vocabulary: vocabulary_for_model(info.supports_vocabulary, &settings.glossary.words()),
         ..Default::default()
     };
 
@@ -1773,12 +1773,15 @@ fn clean_transcription_text(
             None => raw,
         };
 
-        let corrected = if !settings.custom_words.is_empty() && !custom_words_already_prompted {
-            apply_custom_words(
-                &raw,
-                &settings.custom_words,
-                settings.word_correction_threshold,
-            )
+        // The glossary's heard spellings are exact, so they run before the
+        // fuzzy match, which could otherwise turn them into something else.
+        // They apply even when the model was prompted with the words: a model
+        // that knows the spelling still mishears it.
+        let raw = settings.glossary.apply(&raw);
+
+        let glossary_words = settings.glossary.words();
+        let corrected = if !glossary_words.is_empty() && !custom_words_already_prompted {
+            apply_custom_words(&raw, &glossary_words, settings.word_correction_threshold)
         } else {
             raw
         };
@@ -2063,6 +2066,7 @@ pub fn get_available_accelerators(tm: &TranscriptionManager) -> AvailableAcceler
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::glossary::{Glossary, GlossaryEntry, GlossarySource};
 
     fn languages(codes: &[&str]) -> Vec<String> {
         codes.iter().map(|code| (*code).to_string()).collect()
@@ -2524,7 +2528,14 @@ mod tests {
     fn fuzzy_correction_is_skipped_exactly_when_vocabulary_was_sent() {
         let settings = AppSettings {
             selected_language: "en".to_string(),
-            custom_words: vec!["Handy".to_string()],
+            glossary: Glossary {
+                entries: vec![GlossaryEntry {
+                    write: "Handy".to_string(),
+                    heard: Vec::new(),
+                    source: GlossarySource::Manual,
+                }],
+                ..Default::default()
+            },
             ..Default::default()
         };
         let evidence = OutputLanguageEvidence::UserSelected("en".to_string());
@@ -2549,6 +2560,33 @@ mod tests {
             &supported,
         );
         assert_eq!(corrected, "i use Handy every day");
+    }
+
+    #[test]
+    fn heard_spellings_are_replaced_before_the_fuzzy_match_and_even_when_prompted() {
+        let settings = AppSettings {
+            selected_language: "en".to_string(),
+            glossary: Glossary {
+                entries: vec![GlossaryEntry {
+                    write: "SirSay".to_string(),
+                    heard: vec!["side say".to_string()],
+                    source: GlossarySource::Learned,
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let evidence = OutputLanguageEvidence::UserSelected("en".to_string());
+        for prompted in [false, true] {
+            let result = post_process_transcription_text(
+                "tell side say hello".to_string(),
+                &settings,
+                prompted,
+                &evidence,
+                &languages(&["en"]),
+            );
+            assert_eq!(result, "tell SirSay hello", "prompted: {prompted}");
+        }
     }
 
     #[test]

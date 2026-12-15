@@ -1,3 +1,4 @@
+use crate::glossary::Glossary;
 use crate::utils;
 use log::{debug, warn};
 use serde::de::{self, Visitor};
@@ -465,8 +466,14 @@ pub struct AppSettings {
     pub debug_mode: bool,
     #[serde(default = "default_log_level")]
     pub log_level: LogLevel,
+    /// The old plain word list. Settings load moves it into `glossary`
+    /// (`apply_settings_migrations`), so it stays empty; the field remains so
+    /// an older store still parses.
     #[serde(default)]
     pub custom_words: Vec<String>,
+    /// The words the user spells their own way: see the `glossary` module.
+    #[serde(default)]
+    pub glossary: Glossary,
     #[serde(default)]
     pub model_unload_timeout: ModelUnloadTimeout,
     #[serde(default = "default_word_correction_threshold")]
@@ -1085,6 +1092,7 @@ pub fn get_default_settings() -> AppSettings {
         debug_mode: false,
         log_level: default_log_level(),
         custom_words: Vec::new(),
+        glossary: Glossary::default(),
         model_unload_timeout: ModelUnloadTimeout::default(),
         word_correction_threshold: default_word_correction_threshold(),
         history_limit: default_history_limit(),
@@ -1270,6 +1278,15 @@ fn apply_settings_migrations(
     settings_value: &serde_json::Value,
 ) -> bool {
     let mut updated = false;
+
+    // The plain custom words list became glossary entries with no heard
+    // spelling. Emptying the list is what makes this run once, and a word is
+    // only dropped from it after it is in the glossary.
+    if !settings.custom_words.is_empty() {
+        let words = std::mem::take(&mut settings.custom_words);
+        settings.glossary.import_words(&words);
+        updated = true;
+    }
 
     // One-time onboarding migration: users with an explicit selected model have
     // already made it through model selection. Users who merely have compatible
@@ -1898,6 +1915,30 @@ mod tests {
             salvaged.bindings["transcribe"].current_binding,
             defaults.bindings["transcribe"].current_binding
         );
+    }
+
+    #[test]
+    fn custom_words_move_into_the_glossary_without_losing_one() {
+        let mut settings = get_default_settings();
+        settings.custom_words = vec!["Handy".to_string(), "cjpais".to_string()];
+        let stored = serde_json::to_value(&settings).unwrap();
+
+        assert!(apply_settings_migrations(&mut settings, &stored));
+        assert!(settings.custom_words.is_empty());
+        assert_eq!(
+            settings.glossary.words(),
+            vec!["Handy".to_string(), "cjpais".to_string()]
+        );
+        assert!(settings
+            .glossary
+            .entries
+            .iter()
+            .all(|e| e.heard.is_empty() && e.source == crate::glossary::GlossarySource::Manual));
+
+        // A store written after the move has nothing left to move.
+        let stored = serde_json::to_value(&settings).unwrap();
+        apply_settings_migrations(&mut settings, &stored);
+        assert_eq!(settings.glossary.entries.len(), 2);
     }
 
     #[test]

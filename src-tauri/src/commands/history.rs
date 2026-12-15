@@ -1,7 +1,11 @@
+use crate::commands::glossary::with_glossary;
+use crate::glossary::LearnedWord;
 use crate::managers::{
     history::{HistoryEntry, HistoryManager, PaginatedHistory},
     transcription_jobs::TranscriptionJobManager,
 };
+use serde::{Deserialize, Serialize};
+use specta::Type;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, State};
@@ -31,6 +35,38 @@ pub async fn toggle_history_entry_saved(
         .toggle_saved_status(id)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// What a History edit did: the entry as it is now, and the spellings the
+/// glossary learned from the change (empty when none), for the Undo.
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+pub struct EditedHistoryEntry {
+    pub entry: HistoryEntry,
+    pub learned: Vec<LearnedWord>,
+}
+
+/// Saves the user's correction of an entry's text. Each 1 to 3 word span that
+/// changed is learned into the glossary on the spot.
+#[tauri::command]
+#[specta::specta]
+pub async fn edit_history_entry(
+    app: AppHandle,
+    history_manager: State<'_, Arc<HistoryManager>>,
+    id: i64,
+    text: String,
+) -> Result<EditedHistoryEntry, String> {
+    let before = history_manager
+        .get_entry_by_id(id)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("History entry {id} not found"))?;
+    let entry = history_manager
+        .edit_text(id, text.clone())
+        .map_err(|e| e.to_string())?;
+    let learned = with_glossary(&app, |glossary| {
+        glossary.learn_from_edit(&before.transcription_text, &text)
+    });
+    Ok(EditedHistoryEntry { entry, learned })
 }
 
 #[tauri::command]

@@ -245,6 +245,16 @@ fn with_dash_rule(prompt: String, allow_em_dashes: bool) -> String {
     }
 }
 
+/// Appends the glossary's names line, so the cleanup model keeps those
+/// spellings. Added here in code, never to the saved prompt: the user's own
+/// prompt text stays exactly theirs and is not logged.
+fn with_names_line(prompt: String, glossary: &crate::glossary::Glossary) -> String {
+    match glossary.names_line() {
+        Some(line) => format!("{prompt}\n\n{line}"),
+        None => prompt,
+    }
+}
+
 /// Longest message that can go out without the cleanup model.
 const SKIP_MAX_WORDS: usize = 8;
 
@@ -445,7 +455,10 @@ async fn post_process_transcription(
         return PostProcessOutcome::Failed;
     }
 
-    let prompt = with_dash_rule(prompt, settings.allow_em_dashes);
+    let prompt = with_names_line(
+        with_dash_rule(prompt, settings.allow_em_dashes),
+        &settings.glossary,
+    );
 
     debug!(
         "Starting LLM post-processing with provider '{}' (model: {})",
@@ -797,6 +810,15 @@ pub(crate) async fn clean_up(
                 }
             }
         }
+    }
+
+    // The cleanup model may have respelled a name back to what it heard, so
+    // the glossary runs again on its output. Without cleanup the text already
+    // had it applied, and a second pass could only chain rules.
+    if let Some(text) = &post_processed_text {
+        let text = settings.glossary.apply(text);
+        final_text = text.clone();
+        post_processed_text = Some(text);
     }
 
     if !settings.allow_em_dashes {
@@ -1513,9 +1535,10 @@ mod tests {
     use super::{
         clean_up, complete_unless_cancelled, is_blank_transcription, non_blank_post_processed_text,
         post_process_transcription, should_use_streaming_overlay, strip_invisible_chars,
-        strip_think_block, PostProcessOutcome,
+        strip_think_block, with_names_line, PostProcessOutcome,
     };
     use super::{new_recording_file_name, should_keep_cancelled, MIN_KEPT_CANCELLED_SAMPLES};
+    use crate::glossary::{Glossary, GlossaryEntry, GlossarySource};
     use crate::settings::{get_default_settings, AppSettings, OverlayStyle};
     use std::collections::HashSet;
     use std::future;
@@ -1602,6 +1625,98 @@ mod tests {
         assert_eq!(
             run_post_process(&post_process_settings(&url), "hello"),
             PostProcessOutcome::Done("polished".to_string())
+        );
+    }
+
+    fn sirsay_glossary() -> Glossary {
+        Glossary {
+            entries: vec![GlossaryEntry {
+                write: "SirSay".to_string(),
+                heard: vec!["Cersei".to_string()],
+                source: GlossarySource::Learned,
+            }],
+            ..Default::default()
+        }
+    }
+
+    /// Like [`serve_once`], and hands back the request it received.
+    fn serve_capturing(body: &'static str) -> (String, std::sync::mpsc::Receiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let (sent, received) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut chunk = [0; 8192];
+            // Headers and body can arrive in separate reads.
+            loop {
+                let text = String::from_utf8_lossy(&request).to_lowercase();
+                let complete = text.split_once("\r\n\r\n").is_some_and(|(head, body)| {
+                    head.split("\r\n")
+                        .find_map(|l| l.strip_prefix("content-length: "))
+                        .and_then(|n| n.trim().parse::<usize>().ok())
+                        .is_some_and(|n| body.len() >= n)
+                });
+                if complete {
+                    break;
+                }
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => request.extend_from_slice(&chunk[..n]),
+                }
+            }
+            let _ = sent.send(String::from_utf8_lossy(&request).into_owned());
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+        (format!("http://{address}"), received)
+    }
+
+    #[test]
+    fn the_names_line_is_added_in_code_and_the_prompt_is_untouched() {
+        assert_eq!(
+            with_names_line("Clean".into(), &Glossary::default()),
+            "Clean"
+        );
+        let prompt = "My own prompt.\n${output}".to_string();
+        let with_names = with_names_line(prompt.clone(), &sirsay_glossary());
+        assert!(with_names.starts_with(&prompt));
+        assert!(with_names.ends_with("exactly like this when they come up: SirSay."));
+    }
+
+    #[test]
+    fn the_cleanup_request_carries_the_names_line() {
+        let (url, received) =
+            serve_capturing(r#"{"choices":[{"message":{"content":"polished"}}]}"#);
+        let mut settings = post_process_settings(&url);
+        settings.glossary = sirsay_glossary();
+        assert_eq!(
+            run_post_process(&settings, "hello"),
+            PostProcessOutcome::Done("polished".to_string())
+        );
+        let request = received.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(request.contains("SirSay"), "{request}");
+    }
+
+    #[test]
+    fn the_glossary_runs_again_on_what_the_cleanup_model_wrote() {
+        let url = serve_once(r#"{"choices":[{"message":{"content":"Tell Cersei about it."}}]}"#);
+        let mut settings = post_process_settings(&url);
+        settings.glossary = sirsay_glossary();
+        let processed = tauri::async_runtime::block_on(clean_up(
+            &settings,
+            "um tell sir say about it",
+            true,
+            true,
+        ));
+        assert_eq!(processed.final_text, "Tell SirSay about it.");
+        assert_eq!(
+            processed.post_processed_text.as_deref(),
+            Some("Tell SirSay about it.")
         );
     }
 
