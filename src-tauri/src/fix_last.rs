@@ -17,7 +17,9 @@ const WINDOW_LABEL: &str = "fix_last";
 /// abandoned: closing a window hides it (see `on_window_event` in `lib.rs`).
 const REFRESH_EVENT: &str = "fix-last-refresh";
 
-const WINDOW_SIZE: (f64, f64) = (520.0, 340.0);
+/// Sized for a sentence or two; the text box scrolls and the window resizes for
+/// a longer dictation.
+const WINDOW_SIZE: (f64, f64) = (520.0, 220.0);
 
 /// The text the user last saw for `entry`: the cleaned-up text that was pasted,
 /// unless the user has corrected the entry since, which replaces what they saw.
@@ -55,7 +57,7 @@ pub fn open(app: &AppHandle) {
     )
     .title("Fix last dictation")
     .inner_size(WINDOW_SIZE.0, WINDOW_SIZE.1)
-    .min_inner_size(360.0, 240.0)
+    .min_inner_size(360.0, 170.0)
     .resizable(true)
     .maximizable(false)
     .minimizable(false)

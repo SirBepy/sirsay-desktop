@@ -107,14 +107,14 @@ const FixLastWindow: React.FC = () => {
   if (learned) {
     const single = learned.length === 1 ? learned[0] : null;
     return (
-      <div className="flex h-screen flex-col gap-3 bg-background p-4 text-text">
-        <div className="flex items-start gap-2.5">
+      <div className="flex h-screen items-center justify-between gap-4 bg-background px-4 py-3 text-text">
+        <div className="flex min-w-0 items-start gap-2.5">
           <CircleCheck
             size={18}
             className="mt-0.5 shrink-0 text-ink-2"
             aria-hidden
           />
-          <div className="flex flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-1">
             <p className="text-sm font-medium">
               {single
                 ? t("settings.history.learnedOne", {
@@ -130,7 +130,7 @@ const FixLastWindow: React.FC = () => {
             )}
           </div>
         </div>
-        <div className="mt-auto flex justify-end gap-2">
+        <div className="flex shrink-0 gap-2">
           <Button variant="secondary" size="sm" onClick={undo}>
             {t("settings.history.undoLearned")}
           </Button>
