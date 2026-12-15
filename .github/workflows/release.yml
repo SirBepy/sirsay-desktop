@@ -9,6 +9,9 @@ on:
   push:
     tags:
       - "v*"
+  # Fallback for when GitHub does not deliver the tag push event (it did not on
+  # this fork). Run it on a tag: gh workflow run Release --ref v0.11.1
+  workflow_dispatch:
 
 # Two tags pushed together must both finish; never cancel a release half built.
 concurrency:

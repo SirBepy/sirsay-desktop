@@ -19,6 +19,9 @@ its own, and an install is refused while a recording or meeting is running.
    Push that one tag. Never use `git push --tags`: a clone with the upstream
    remote also holds upstream's old tags.
 
+   If GitHub does not start a run for the tag (it did not for v0.11.0 on this
+   fork), start it by hand on that tag: `gh workflow run Release --ref v0.11.1`.
+
 3. Open the **Release** run under the repository's Actions tab. It takes a
    while: the native speech library is built from scratch every time.
 4. When it is green, the release lists the installer (`SirSay_<version>_x64-setup.exe`),
