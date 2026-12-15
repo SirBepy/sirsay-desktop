@@ -75,7 +75,7 @@ const FixLastWindow: React.FC = () => {
     setSaving(true);
     setFailed(false);
     try {
-      const result = await commands.fixLastDictation(last.id, draft);
+      const result = await commands.fixLastDictation(last.id, last.text, draft);
       if (result.status !== "ok") {
         throw new Error(String(result.error));
       }

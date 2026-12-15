@@ -83,7 +83,11 @@ test.describe("Fix last dictation window", () => {
     await expect(page.getByText("Learned: sir say → SirSay")).toBeVisible();
     expect(await calls(page)).toContainEqual({
       cmd: "fix_last_dictation",
-      args: { id: 7, text: "Tell SirSay about it." },
+      args: {
+        id: 7,
+        shown: "Tell sir say about it.",
+        text: "Tell SirSay about it.",
+      },
     });
 
     await page.getByRole("button", { name: "Undo" }).click();

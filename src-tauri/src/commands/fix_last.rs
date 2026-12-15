@@ -40,19 +40,17 @@ pub fn get_last_dictation(
 }
 
 /// Saves the user's correction of dictation `id` and learns from it exactly as
-/// a History edit does. The words compared are the ones the window showed.
+/// a History edit does. `shown` is the text the window displayed: the entry may
+/// have changed since (a History edit, a retry), and learning must compare what
+/// the user actually saw against what they typed.
 #[tauri::command]
 #[specta::specta]
-pub async fn fix_last_dictation(
+pub fn fix_last_dictation(
     app: AppHandle,
     history_manager: State<'_, Arc<HistoryManager>>,
     id: i64,
+    shown: String,
     text: String,
 ) -> Result<EditedHistoryEntry, String> {
-    let before = history_manager
-        .get_entry_by_id(id)
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| format!("History entry {id} not found"))?;
-    save_correction(&app, &history_manager, id, shown_text(&before), text)
+    save_correction(&app, &history_manager, id, &shown, text)
 }

@@ -1011,11 +1011,13 @@ async getLastDictation() : Promise<Result<LastDictation | null, string>> {
 },
 /**
  * Saves the user's correction of dictation `id` and learns from it exactly as
- * a History edit does. The words compared are the ones the window showed.
+ * a History edit does. `shown` is the text the window displayed: the entry may
+ * have changed since (a History edit, a retry), and learning must compare what
+ * the user actually saw against what they typed.
  */
-async fixLastDictation(id: number, text: string) : Promise<Result<EditedHistoryEntry, string>> {
+async fixLastDictation(id: number, shown: string, text: string) : Promise<Result<EditedHistoryEntry, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("fix_last_dictation", { id, text }) };
+    return { status: "ok", data: await TAURI_INVOKE("fix_last_dictation", { id, shown, text }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
