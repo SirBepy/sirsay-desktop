@@ -745,10 +745,14 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             : hasTranscription
               ? shownParts
                 ? (
-                    <DiffText
-                      parts={shownParts}
-                      tone={showCleaned ? "cleanup" : "edit"}
-                    />
+                    // One child, so the folded -webkit-box clamp keeps the
+                    // sentence in a single inline flow.
+                    <span>
+                      <DiffText
+                        parts={shownParts}
+                        tone={showCleaned ? "cleanup" : "edit"}
+                      />
+                    </span>
                   )
                 : entry.transcription_text
               : untranscribedCancel
