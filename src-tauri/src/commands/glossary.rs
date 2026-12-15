@@ -1,7 +1,7 @@
 use crate::glossary::{Glossary, GlossaryEntry, LearnedWord};
 use crate::settings::{get_settings, write_settings};
 use std::sync::Mutex;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
 /// Settings are read, changed and written whole, so two glossary changes at
 /// once (an Undo while an edit learns) would lose one of them without this.
@@ -13,6 +13,12 @@ pub fn with_glossary<R>(app: &AppHandle, change: impl FnOnce(&mut Glossary) -> R
     let mut settings = get_settings(app);
     let result = change(&mut settings.glossary);
     write_settings(app, settings);
+    // The settings window may be open while the glossary changes elsewhere,
+    // such as the fix window, and shows a copy of the settings.
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({ "setting": "glossary" }),
+    );
     result
 }
 

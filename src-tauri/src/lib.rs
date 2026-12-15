@@ -10,6 +10,7 @@ pub mod cli;
 mod clipboard;
 mod commands;
 pub mod engine_supervisor;
+mod fix_last;
 mod glossary;
 mod helpers;
 mod input;
@@ -833,6 +834,9 @@ pub fn run(cli_args: CliArgs) {
             commands::history::get_history_entries,
             commands::history::toggle_history_entry_saved,
             commands::history::edit_history_entry,
+            commands::fix_last::open_fix_last_window,
+            commands::fix_last::get_last_dictation,
+            commands::fix_last::fix_last_dictation,
             commands::glossary::save_glossary_entry,
             commands::glossary::delete_glossary_entry,
             commands::glossary::undo_learned_words,

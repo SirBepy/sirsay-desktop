@@ -3,6 +3,7 @@ use crate::apple_intelligence;
 use crate::audio_feedback::{play_feedback_sound, play_feedback_sound_blocking, SoundType};
 use crate::audio_toolkit::remove_em_dashes;
 use crate::audio_toolkit::VadPolicy;
+use crate::fix_last::FIX_LAST_BINDING_ID;
 use crate::managers::audio::{recording_notice_code, AudioRecordingManager};
 use crate::managers::history::HistoryManager;
 use crate::managers::meeting::{MeetingManager, MEETING_BINDING_ID};
@@ -1479,6 +1480,21 @@ impl ShortcutAction for MeetingAction {
     }
 }
 
+// Fix Last Action: a press opens the correction window. The release does
+// nothing, so any key or button that sends a press works, like Meeting.
+struct FixLastAction;
+
+impl ShortcutAction for FixLastAction {
+    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        let app = app.clone();
+        // Building a window waits on the main thread, which the shortcut
+        // thread must not.
+        std::thread::spawn(move || crate::fix_last::open(&app));
+    }
+
+    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
+}
+
 // Test Action
 struct TestAction;
 
@@ -1518,6 +1534,10 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
     map.insert(
         MEETING_BINDING_ID.to_string(),
         Arc::new(MeetingAction) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
+        FIX_LAST_BINDING_ID.to_string(),
+        Arc::new(FixLastAction) as Arc<dyn ShortcutAction>,
     );
     map.insert(
         "cancel".to_string(),
@@ -1833,6 +1853,21 @@ mod tests {
             "fallback"
         );
         assert_eq!(super::cleanup_label(false, &failed, Duration::ZERO), "off");
+    }
+
+    #[test]
+    fn fix_last_has_a_default_key_and_an_action() {
+        let defaults = get_default_settings();
+        let binding = defaults
+            .bindings
+            .get(super::FIX_LAST_BINDING_ID)
+            .expect("the fix shortcut is in the defaults, so older settings gain it");
+        assert!(!binding.current_binding.is_empty());
+        // Another binding must not take the same key.
+        for other in defaults.bindings.values().filter(|b| b.id != binding.id) {
+            assert_ne!(other.current_binding, binding.current_binding);
+        }
+        assert!(super::ACTION_MAP.contains_key(super::FIX_LAST_BINDING_ID));
     }
 
     #[test]

@@ -353,6 +353,10 @@
           "meeting": {
             "name": "Meeting Shortcut",
             "description": "Press once to start recording a whole meeting, and again to stop. Nothing is typed into the app you are using; the transcript is saved as a file and in History."
+          },
+          "fix_last": {
+            "name": "Fix Last Dictation Shortcut",
+            "description": "Opens a small window with the newest dictation so you can correct it. Corrected spellings are added to the Glossary."
           }
         },
         "errors": {
@@ -978,6 +982,16 @@
         "duplicate": "\"{{word}}\" is already in the glossary.",
         "saveFailed": "Could not save the glossary entry."
       }
+    },
+    "fixLast": {
+      "title": "Fix last dictation",
+      "open": {
+        "title": "Correct the newest dictation",
+        "description": "Opens a small window with the newest dictation. Fix the words and SirSay learns the corrections, as when you edit in History.",
+        "button": "Fix last dictation"
+      },
+      "empty": "Nothing has been dictated yet.",
+      "done": "Done"
     }
   },
   "footer": {

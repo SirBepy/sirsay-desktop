@@ -422,7 +422,8 @@ async changeFillerWordRemovalEnabledSetting(enabled: boolean) : Promise<Result<n
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
-},async changeAllowEmDashesSetting(allowed: boolean) : Promise<Result<null, string>> {
+},
+async changeAllowEmDashesSetting(allowed: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_allow_em_dashes_setting", { allowed }) };
 } catch (e) {
@@ -992,6 +993,35 @@ async editHistoryEntry(id: number, text: string) : Promise<Result<EditedHistoryE
 }
 },
 /**
+ * Opens the fix window (the button does what the shortcut does).
+ */
+async openFixLastWindow() : Promise<null> {
+    return await TAURI_INVOKE("open_fix_last_window");
+},
+/**
+ * The newest dictation, or `None` when there is none yet.
+ */
+async getLastDictation() : Promise<Result<LastDictation | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_last_dictation") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saves the user's correction of dictation `id` and learns from it exactly as
+ * a History edit does. The words compared are the ones the window showed.
+ */
+async fixLastDictation(id: number, text: string) : Promise<Result<EditedHistoryEntry, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("fix_last_dictation", { id, text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Adds an entry, or replaces the one whose spelling is `original_write`. The
  * error is a code (`empty`, `too_long`, `duplicate`, `not_found`).
  */
@@ -1280,6 +1310,7 @@ export type AutoUnavailableReason =
 export type AvailableAccelerators = { transcribe: string[]; gpu_devices: GpuDeviceOption[] }
 export type BlockedLearning = { heard: string; write: string }
 export type EditedHistoryEntry = { entry: HistoryEntry; learned: LearnedWord[] }
+export type LastDictation = { id: number; text: string; timestamp: number }
 export type LearnedWord = { write: string; heard: string }
 export type BindingResponse ={ success: boolean; binding: ShortcutBinding | null; error: string | null }
 /**

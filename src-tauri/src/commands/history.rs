@@ -60,12 +60,23 @@ pub async fn edit_history_entry(
         .await
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("History entry {id} not found"))?;
+    save_correction(&app, &history_manager, id, &before.transcription_text, text)
+}
+
+/// Saves `text` as the entry's text and learns each 1 to 3 word span that
+/// differs from `shown`, the text the user was looking at when they corrected
+/// it. The one path for every way of editing an entry, so they learn alike.
+pub fn save_correction(
+    app: &AppHandle,
+    history_manager: &HistoryManager,
+    id: i64,
+    shown: &str,
+    text: String,
+) -> Result<EditedHistoryEntry, String> {
     let entry = history_manager
         .edit_text(id, text.clone())
         .map_err(|e| e.to_string())?;
-    let learned = with_glossary(&app, |glossary| {
-        glossary.learn_from_edit(&before.transcription_text, &text)
-    });
+    let learned = with_glossary(app, |glossary| glossary.learn_from_edit(shown, &text));
     Ok(EditedHistoryEntry { entry, learned })
 }
 

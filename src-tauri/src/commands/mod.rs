@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod fix_last;
 pub mod glossary;
 pub mod history;
 pub mod meeting;

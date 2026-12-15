@@ -1051,6 +1051,21 @@ pub fn get_default_settings() -> AppSettings {
             current_binding: default_meeting_shortcut.to_string(),
         },
     );
+    // Ctrl+Alt+F is unclaimed in Windows, Teams, Zoom and Meet.
+    #[cfg(target_os = "macos")]
+    let default_fix_last_shortcut = "option+shift+f";
+    #[cfg(not(target_os = "macos"))]
+    let default_fix_last_shortcut = "ctrl+alt+f";
+    bindings.insert(
+        "fix_last".to_string(),
+        ShortcutBinding {
+            id: "fix_last".to_string(),
+            name: "Fix last dictation".to_string(),
+            description: "Opens a small window with the newest dictation to correct.".to_string(),
+            default_binding: default_fix_last_shortcut.to_string(),
+            current_binding: default_fix_last_shortcut.to_string(),
+        },
+    );
     bindings.insert(
         "cancel".to_string(),
         ShortcutBinding {

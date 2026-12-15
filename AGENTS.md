@@ -69,6 +69,7 @@ Handy is a cross-platform desktop speech-to-text application built with Tauri 2.
 - `shortcut.rs` - Global keyboard shortcut handling
 - `settings.rs` - Application settings management
 - `glossary.rs` - The user's glossary (`write` / `heard[]` / `source`): find-and-replace, learning from a History edit, blocklist, names line. Stored in settings; its JSON shape is stable (`Glossary::to_json`) so a sync step can keep it as `glossary.json`. It runs before the fuzzy custom-word step and again after the AI cleanup (`actions::clean_up`); the names line is appended to the cleanup prompt in code (`actions::with_names_line`), never saved into the user's prompt
+- `fix_last.rs` - The "Fix last dictation" window (shortcut `fix_last` or the General settings button): shows the newest dictation, saves through `commands::history::save_correction`, so it learns exactly as a History edit does. Its frontend is `src/fix/`, a separate webview like the overlay
 - `notices.rs` - Reports background errors to the user (see [Error notices](#error-notices))
 - `overlay.rs` - Recording overlay window (platform-specific)
 - `signal_handle.rs` - `send_transcription_input()` reusable function
