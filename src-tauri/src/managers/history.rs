@@ -42,6 +42,7 @@ const ADDED_COLUMNS: &[(&str, &str)] = &[
     ("language", "TEXT"),
     ("language_source", "TEXT"),
     ("cancelled", "BOOLEAN"),
+    ("edited_from", "TEXT"),
 ];
 
 /// Cancelled takes kept at once, apart from `history_limit`. They are one-off
@@ -52,7 +53,7 @@ const MAX_CANCELLED_ENTRIES: usize = 20;
 /// Every column a [`HistoryEntry`] is read from.
 const ENTRY_COLUMNS: &str = "id, file_name, timestamp, saved, title, transcription_text, \
     post_processed_text, post_process_prompt, post_process_requested, source_name, language, \
-    language_source, cancelled";
+    language_source, cancelled, edited_from";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 pub struct PaginatedHistory {
@@ -95,6 +96,10 @@ pub struct HistoryEntry {
     /// kept so it can be transcribed on demand; a finished transcription
     /// clears this.
     pub cancelled: bool,
+    /// The text before the user's first correction, so the page can show
+    /// which words they changed; `None` for an entry never edited. A new
+    /// transcription clears it.
+    pub edited_from: Option<String>,
 }
 
 pub struct HistoryManager {
@@ -133,6 +138,7 @@ fn cancelled_entry(
         language: None,
         language_source: None,
         cancelled: true,
+        edited_from: None,
     }
 }
 
@@ -313,6 +319,7 @@ impl HistoryManager {
                 .and_then(LanguageSource::parse),
             // NULL for every row written before the column existed.
             cancelled: row.get::<_, Option<bool>>("cancelled")?.unwrap_or(false),
+            edited_from: row.get("edited_from")?,
         })
     }
 
@@ -346,6 +353,7 @@ impl HistoryManager {
             language,
             language_source,
             cancelled: false,
+            edited_from: None,
         })?;
 
         self.cleanup_old_entries()?;
@@ -405,6 +413,7 @@ impl HistoryManager {
             language: None,
             language_source: None,
             cancelled: false,
+            edited_from: None,
         })
     }
 
@@ -525,7 +534,8 @@ impl HistoryManager {
                  language = ?4,
                  language_source = ?5,
                  timestamp = CASE WHEN COALESCE(cancelled, 0) = 1 THEN ?7 ELSE timestamp END,
-                 cancelled = 0
+                 cancelled = 0,
+                 edited_from = NULL
              WHERE id = ?6",
             params![
                 transcription_text,
@@ -574,7 +584,12 @@ impl HistoryManager {
             return Err(anyhow!("A History entry cannot be edited to nothing"));
         }
         let updated = conn.execute(
-            "UPDATE transcription_history SET transcription_text = ?1 WHERE id = ?2",
+            // The first correction keeps the text it replaced; later ones
+            // leave it, so the page always compares with what was dictated.
+            "UPDATE transcription_history
+             SET edited_from = COALESCE(edited_from, transcription_text),
+                 transcription_text = ?1
+             WHERE id = ?2",
             params![text, id],
         )?;
         if updated == 0 {
@@ -950,7 +965,8 @@ mod tests {
                 source_name TEXT,
                 language TEXT,
                 language_source TEXT,
-                cancelled BOOLEAN
+                cancelled BOOLEAN,
+                edited_from TEXT
             );",
         )
         .expect("create transcription_history table");
@@ -1104,6 +1120,24 @@ mod tests {
         assert_eq!(edited.transcription_text, "tell SirSay");
         assert_eq!(edited.timestamp, 50);
         assert_eq!(edited.post_processed_text.as_deref(), Some("Tell Cersei."));
+        assert_eq!(edited.edited_from.as_deref(), Some("tell Cersei"));
+
+        // A second correction still compares with what was dictated.
+        let again =
+            HistoryManager::write_edited_text(&conn, id, "tell SirSay now".to_string()).unwrap();
+        assert_eq!(again.edited_from.as_deref(), Some("tell Cersei"));
+
+        // A new transcription replaces the text, so the comparison ends.
+        let retried = HistoryManager::write_transcription(
+            &conn,
+            id,
+            "tell Sersei".to_string(),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(retried.edited_from, None);
 
         assert!(HistoryManager::write_edited_text(&conn, id, "  ".to_string()).is_err());
         assert!(HistoryManager::write_edited_text(&conn, id + 1, "x".to_string()).is_err());

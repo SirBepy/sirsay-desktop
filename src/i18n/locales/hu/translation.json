@@ -753,7 +753,11 @@
       "editError": "Could not save the edit.",
       "learnedOne": "Learned: {{heard}} → {{write}}",
       "learnedMany": "Learned {{count}} words",
-      "undoLearned": "Undo"
+      "undoLearned": "Undo",
+      "diffEdited": "Your changes are highlighted. Struck-out words are what was heard.",
+      "diffCleanup": "Highlighted: words the cleanup changed. Struck-out words are what was heard.",
+      "showCleanup": "Show cleanup changes",
+      "hideCleanup": "Hide cleanup changes"
     },
     "debug": {
       "title": "Hibakeresés",

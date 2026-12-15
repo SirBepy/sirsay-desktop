@@ -1045,6 +1045,7 @@ mod tests {
             language: None,
             language_source: None,
             cancelled: false,
+            edited_from: None,
         }
     }
 

@@ -1330,7 +1330,13 @@ language_source: LanguageSource | null;
  * kept so it can be transcribed on demand; a finished transcription
  * clears this.
  */
-cancelled: boolean }
+cancelled: boolean;
+/**
+ * The text before the user's first correction, so the page can show
+ * which words they changed; `None` for an entry never edited. A new
+ * transcription clears it.
+ */
+edited_from: string | null }
 export type HistoryUpdatePayload = { action: "added"; entry: HistoryEntry } | { action: "updated"; entry: HistoryEntry } | { action: "deleted"; id: number } | { action: "toggled"; id: number }
 /**
  * Result of changing keyboard implementation

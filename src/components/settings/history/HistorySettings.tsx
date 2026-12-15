@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -39,6 +40,7 @@ import { Button } from "../../ui/Button";
 import { Textarea } from "../../ui/Textarea";
 import { copyToClipboard } from "./clipboard";
 import { isUntranscribedCancel } from "./entryState";
+import { diffWords, hasChanges, type DiffPart } from "./wordDiff";
 import {
   pickAndTranscribeFiles,
   useFileReadsStore,
@@ -83,6 +85,38 @@ const TranscribePulseKeyframes: React.FC = () => (
       50% { color: var(--color-text); }
     }
   `}</style>
+);
+
+// The text with changed words marked and, before each, the old words struck
+// out, so a wrong or a good change shows at a glance.
+const DiffText: React.FC<{ parts: DiffPart[]; tone: "edit" | "cleanup" }> = ({
+  parts,
+  tone,
+}) => (
+  <>
+    {parts.map((part, index) =>
+      part.changed ? (
+        <React.Fragment key={index}>
+          {part.was && (
+            <>
+              <del className="rounded px-0.5 bg-error-wash text-ink-2">
+                {part.was}
+              </del>{" "}
+            </>
+          )}
+          <mark
+            className={`rounded px-0.5 text-text ${
+              tone === "edit" ? "bg-moss-wash" : "bg-warning-wash"
+            }`}
+          >
+            {part.text}
+          </mark>
+        </React.Fragment>
+      ) : (
+        <React.Fragment key={index}>{part.text}</React.Fragment>
+      ),
+    )}
+  </>
 );
 
 // A dropped or picked file while its audio is read, before it's an entry.
@@ -453,7 +487,23 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const [draft, setDraft] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [overflows, setOverflows] = useState(false);
+  const [showCleaned, setShowCleaned] = useState(false);
   const textRef = useRef<HTMLParagraphElement>(null);
+
+  // What the user changed since it was dictated.
+  const editParts = useMemo(() => {
+    if (!entry.edited_from) return null;
+    const parts = diffWords(entry.edited_from, entry.transcription_text);
+    return hasChanges(parts) ? parts : null;
+  }, [entry.edited_from, entry.transcription_text]);
+  // What the cleanup changed, from the text as it was heard.
+  const cleanupParts = useMemo(() => {
+    if (!entry.post_processed_text) return null;
+    const heard = entry.edited_from ?? entry.transcription_text;
+    const parts = diffWords(heard, entry.post_processed_text, true);
+    return hasChanges(parts) ? parts : null;
+  }, [entry.edited_from, entry.transcription_text, entry.post_processed_text]);
+  const shownParts = showCleaned ? cleanupParts : editParts;
 
   // Queued or being transcribed in the background.
   const retrying = job !== undefined;
@@ -473,7 +523,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [folded, entry.transcription_text]);
+  }, [folded, entry.transcription_text, showCleaned]);
 
   const handleLoadAudio = useCallback(
     () => getAudioUrl(entry.file_name),
@@ -691,7 +741,14 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           {retrying
             ? progressText
             : hasTranscription
-              ? entry.transcription_text
+              ? shownParts
+                ? (
+                    <DiffText
+                      parts={shownParts}
+                      tone={showCleaned ? "cleanup" : "edit"}
+                    />
+                  )
+                : entry.transcription_text
               : untranscribedCancel
                 ? t("settings.history.cancelledNotTranscribed")
                 : entry.source_name
@@ -699,6 +756,28 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                     t("settings.history.notTranscribed")
                   : t("settings.history.transcriptionFailed")}
         </p>
+        {hasTranscription && !retrying && (shownParts || cleanupParts) && (
+          <div className="flex flex-wrap items-center gap-x-3 text-xs text-ink-3">
+            {shownParts && (
+              <span>
+                {showCleaned
+                  ? t("settings.history.diffCleanup")
+                  : t("settings.history.diffEdited")}
+              </span>
+            )}
+            {cleanupParts && (
+              <button
+                type="button"
+                onClick={() => setShowCleaned(!showCleaned)}
+                className="font-medium hover:text-logo-primary cursor-pointer"
+              >
+                {showCleaned
+                  ? t("settings.history.hideCleanup")
+                  : t("settings.history.showCleanup")}
+              </button>
+            )}
+          </div>
+        )}
         {hasTranscription && !retrying && (expanded || overflows) && (
           <button
             type="button"
