@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 type Call = { cmd: string; args: unknown };
+type Emit = { __emit: (event: string, payload: unknown) => void };
 
 /**
  * Stands in for the Tauri backend, so the fix window runs in a plain browser.
@@ -21,6 +22,14 @@ const mockBackend = async (
     };
     const w = window as unknown as Record<string, unknown>;
     w.__calls = calls;
+    // Event listeners, so a test can send the backend's refresh event.
+    const callbacks: Record<number, (e: unknown) => void> = {};
+    const listeners: Record<string, number[]> = {};
+    let nextId = 1;
+    w.__emit = (event: string, payload: unknown) =>
+      (listeners[event] ?? []).forEach((id) =>
+        callbacks[id]({ event, id, payload }),
+      );
     w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
     w.__TAURI_OS_PLUGIN_INTERNALS__ = {
       platform: "windows",
@@ -34,11 +43,18 @@ const mockBackend = async (
         currentWindow: { label: "fix_last" },
         currentWebview: { windowLabel: "fix_last", label: "fix_last" },
       },
-      transformCallback: () => 1,
+      transformCallback: (cb: (e: unknown) => void) => {
+        callbacks[nextId] = cb;
+        return nextId++;
+      },
       unregisterCallback: () => {},
       convertFileSrc: (p: string) => p,
       invoke: async (cmd: string, args: unknown) => {
         calls.push({ cmd, args });
+        if (cmd === "plugin:event|listen") {
+          const { event, handler } = args as { event: string; handler: number };
+          (listeners[event] ??= []).push(handler);
+        }
         return cmd in answers ? answers[cmd] : null;
       },
     };
@@ -94,6 +110,27 @@ test.describe("Fix last dictation window", () => {
     expect((await calls(page)).map((c) => c.cmd)).not.toContain(
       "fix_last_dictation",
     );
+  });
+
+  test("a shortcut press keeps a draft, a reopened window drops it", async ({
+    page,
+  }) => {
+    await mockBackend(page, { id: 7, text: "Hello there.", timestamp: 1 });
+    await page.goto("/src/fix/index.html");
+    const box = page.getByRole("textbox");
+    await box.fill("Hello there, friend.");
+
+    // Pressed again while showing: the words being typed stay.
+    await page.evaluate(() =>
+      (window as unknown as Emit).__emit("fix-last-refresh", false),
+    );
+    await expect(box).toHaveValue("Hello there, friend.");
+
+    // Pressed after it was closed: it starts over from the newest dictation.
+    await page.evaluate(() =>
+      (window as unknown as Emit).__emit("fix-last-refresh", true),
+    );
+    await expect(box).toHaveValue("Hello there.");
   });
 
   test("says so when nothing has been dictated yet", async ({ page }) => {

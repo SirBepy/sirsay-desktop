@@ -12,7 +12,9 @@ pub const FIX_LAST_BINDING_ID: &str = "fix_last";
 /// The window's label, also its entry in `capabilities/default.json`.
 const WINDOW_LABEL: &str = "fix_last";
 
-/// Sent to an already open window so it reloads the newest dictation.
+/// Sent to an already created window so it reloads the newest dictation. The
+/// payload is whether the window was hidden, which means what it held was
+/// abandoned: closing a window hides it (see `on_window_event` in `lib.rs`).
 const REFRESH_EVENT: &str = "fix-last-refresh";
 
 const WINDOW_SIZE: (f64, f64) = (520.0, 340.0);
@@ -35,13 +37,14 @@ pub fn shown_text(entry: &HistoryEntry) -> &str {
 /// Shows the window, creating it on first use. Safe to call from any thread.
 pub fn open(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
+        let was_hidden = !window.is_visible().unwrap_or(true);
         let _ = window.unminimize();
         if let Err(e) = window.show() {
             warn!("Failed to show the fix window: {e}");
         }
         let _ = window.set_focus();
         // Same window, possibly a newer dictation than it was opened with.
-        let _ = window.emit(REFRESH_EVENT, ());
+        let _ = window.emit(REFRESH_EVENT, was_hidden);
         return;
     }
 

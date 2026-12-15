@@ -5,6 +5,7 @@
   "windows": ["main", "recording_overlay", "fix_last"],
   "permissions": [
     "core:default",
+    "core:window:allow-close",
     "opener:default",
     "store:default",
     "updater:default",

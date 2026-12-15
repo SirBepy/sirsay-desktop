@@ -11,6 +11,8 @@ import { isComposingKeyEvent } from "@/lib/utils/keyboard";
 // How long the "learned" summary stays before the window closes by itself.
 const SUMMARY_MS = 8000;
 
+// The backend hides a window that is closed instead of destroying it, so the
+// next open arrives as a "fix-last-refresh" event, not a fresh page.
 const closeWindow = () => void getCurrentWindow().close();
 
 /**
@@ -30,10 +32,12 @@ const FixLastWindow: React.FC = () => {
   const dirtyRef = useRef(false);
   dirtyRef.current = last !== null && draft !== last.text;
 
-  const load = useCallback(async () => {
+  // `reopened`: the window was hidden, so whatever it held is abandoned. A
+  // press of the shortcut while it is still showing must not throw away words
+  // being typed.
+  const load = useCallback(async (reopened: boolean) => {
     const result = await commands.getLastDictation();
-    // Another press of the shortcut must not throw away words being typed.
-    if (result.status === "ok" && !dirtyRef.current) {
+    if (result.status === "ok" && (reopened || !dirtyRef.current)) {
       setLast(result.data);
       setDraft(result.data?.text ?? "");
       setLearned(null);
@@ -44,8 +48,11 @@ const FixLastWindow: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void load();
-    const unlisten = listen("fix-last-refresh", () => void load());
+    void load(true);
+    const unlisten = listen<boolean>(
+      "fix-last-refresh",
+      (event) => void load(event.payload),
+    );
     return () => {
       void unlisten.then((fn) => fn());
     };
@@ -76,6 +83,9 @@ const FixLastWindow: React.FC = () => {
         closeWindow();
         return;
       }
+      // The saved text is now the newest dictation's text, so it is no longer
+      // an unsaved draft.
+      setLast({ ...last, text: draft });
       setLearned(result.data.learned);
     } catch (error) {
       console.error("Failed to save the fix:", error);
