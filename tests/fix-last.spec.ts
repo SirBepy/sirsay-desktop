@@ -137,6 +137,28 @@ test.describe("Fix last dictation window", () => {
     await expect(box).toHaveValue("Hello there.");
   });
 
+  test("a shortcut press keeps the learned summary and its Undo", async ({
+    page,
+  }) => {
+    await mockBackend(page, { id: 7, text: "Tell sir say.", timestamp: 1 });
+    await page.goto("/src/fix/index.html");
+    const box = page.getByRole("textbox");
+    await box.fill("Tell SirSay.");
+    await box.press("Control+Enter");
+    await expect(page.getByText("Learned: sir say → SirSay")).toBeVisible();
+
+    const loads = async () =>
+      (await calls(page)).filter((c) => c.cmd === "get_last_dictation").length;
+    const before = await loads();
+    await page.evaluate(() =>
+      (window as unknown as Emit).__emit("fix-last-refresh", false),
+    );
+    // The refresh reloaded the newest dictation before it was ignored.
+    await expect.poll(loads).toBeGreaterThan(before);
+    await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    await expect(page.getByRole("textbox")).toHaveCount(0);
+  });
+
   test("says so when nothing has been dictated yet", async ({ page }) => {
     await mockBackend(page, null);
     await page.goto("/src/fix/index.html");

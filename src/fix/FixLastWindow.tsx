@@ -31,13 +31,17 @@ const FixLastWindow: React.FC = () => {
   // Read inside the refresh listener, which is set up once.
   const dirtyRef = useRef(false);
   dirtyRef.current = last !== null && draft !== last.text;
+  // A shortcut press must not replace the learned summary, which holds Undo.
+  const summaryRef = useRef(false);
+  summaryRef.current = learned !== null;
 
   // `reopened`: the window was hidden, so whatever it held is abandoned. A
   // press of the shortcut while it is still showing must not throw away words
   // being typed.
   const load = useCallback(async (reopened: boolean) => {
     const result = await commands.getLastDictation();
-    if (result.status === "ok" && (reopened || !dirtyRef.current)) {
+    const keep = dirtyRef.current || summaryRef.current;
+    if (result.status === "ok" && (reopened || !keep)) {
       setLast(result.data);
       setDraft(result.data?.text ?? "");
       setLearned(null);

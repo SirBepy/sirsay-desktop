@@ -1202,8 +1202,10 @@ pub fn run(cli_args: CliArgs) {
                 let _res = window.hide();
 
                 // macOS: menu bar only (tray on) or stay in the Dock (tray off).
+                // Only the main window decides this: closing a small window
+                // (the fix window) must not drop the Dock icon under the main one.
                 #[cfg(target_os = "macos")]
-                if tray_enabled {
+                if tray_enabled && window.label() == "main" {
                     let res = window
                         .app_handle()
                         .set_activation_policy(tauri::ActivationPolicy::Accessory);
