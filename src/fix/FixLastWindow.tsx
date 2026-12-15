@@ -108,13 +108,13 @@ const FixLastWindow: React.FC = () => {
     const single = learned.length === 1 ? learned[0] : null;
     return (
       <div className="flex h-screen items-center justify-between gap-4 bg-background px-4 py-3 text-text">
-        <div className="flex min-w-0 items-start gap-2.5">
+        <div className="flex max-h-full min-w-0 items-start gap-2.5 overflow-y-auto">
           <CircleCheck
             size={18}
             className="mt-0.5 shrink-0 text-ink-2"
             aria-hidden
           />
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-1 break-words">
             <p className="text-sm font-medium">
               {single
                 ? t("settings.history.learnedOne", {

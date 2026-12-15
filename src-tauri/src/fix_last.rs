@@ -17,8 +17,8 @@ const WINDOW_LABEL: &str = "fix_last";
 /// abandoned: closing a window hides it (see `on_window_event` in `lib.rs`).
 const REFRESH_EVENT: &str = "fix-last-refresh";
 
-/// Sized for a sentence or two; the text box scrolls and the window resizes for
-/// a longer dictation.
+/// Sized for a sentence or two; the text box scrolls, and the window can be
+/// resized by hand for a longer dictation.
 const WINDOW_SIZE: (f64, f64) = (520.0, 220.0);
 
 /// The text the user last saw for `entry`: the cleaned-up text that was pasted,
