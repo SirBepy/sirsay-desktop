@@ -318,6 +318,17 @@ impl Glossary {
         'scan: while i < chars.len() {
             for (heard, write) in &rules {
                 if let Some(end) = match_at(&chars, i, heard) {
+                    // Already written this way (the cleanup pass runs apply a
+                    // second time), so "Handy" to "Handy Pro" stays "Handy Pro".
+                    let written: Vec<char> = write.chars().collect();
+                    let tail = &chars[i..];
+                    if tail.starts_with(&written)
+                        && tail.get(written.len()).is_none_or(|c| !is_word_char(*c))
+                    {
+                        out.extend(&written);
+                        i += written.len();
+                        continue 'scan;
+                    }
                     out.push_str(write);
                     out.extend(&chars[end.0..end.1]);
                     i = end.1;
@@ -530,6 +541,17 @@ fn strip_edges(text: &str) -> String {
 /// Drops a plural `s` both spellings share, because matching already allows
 /// one: "Cerseis" to "SirSays" is the word "Cersei" to "SirSay".
 fn singular_pair(heard: String, write: String) -> (String, String) {
+    // A shared possessive ("Cersei's" to "SirSay's") goes the same way.
+    let possessive = |w: &str| {
+        ["'s", "\u{2019}s"]
+            .iter()
+            .find_map(|suffix| w.strip_suffix(suffix))
+            .filter(|stem| !stem.is_empty() && !stem.contains(' '))
+            .map(str::to_string)
+    };
+    if let (Some(h), Some(w)) = (possessive(&heard), possessive(&write)) {
+        return (h, w);
+    }
     let plural =
         |w: &str| w.len() > 3 && w.ends_with('s') && !w.ends_with("ss") && !w.contains(' ');
     if plural(&heard) && plural(&write) {
@@ -659,6 +681,24 @@ mod tests {
         ]);
         assert_eq!(g.apply("bar baz"), "Bar Baz");
         assert_eq!(g.apply("bar"), "Foo", "Foo is not then rewritten to Qux");
+    }
+
+    #[test]
+    fn apply_twice_gives_the_same_text() {
+        let g = glossary(vec![entry("Handy Pro", &["handy"], GlossarySource::Manual)]);
+        let once = g.apply("I use handy, and Handy Pro too");
+        assert_eq!(once, "I use Handy Pro, and Handy Pro too");
+        assert_eq!(g.apply(&once), once);
+    }
+
+    #[test]
+    fn a_shared_possessive_is_not_learned_with_its_apostrophe() {
+        let mut g = Glossary::default();
+        let learned = g.learn_from_edit("Cersei's roadmap", "SirSay's roadmap");
+        assert_eq!(learned.len(), 1);
+        assert_eq!(learned[0].heard, "Cersei");
+        assert_eq!(learned[0].write, "SirSay");
+        assert_eq!(g.apply("Cersei's idea"), "SirSay's idea");
     }
 
     #[test]

@@ -263,7 +263,11 @@ export const HistorySettings: React.FC = () => {
     if (learned.length === 0) return;
 
     const refreshSettings = useSettingsStore.getState().refreshSettings;
-    await refreshSettings();
+    // The edit is already saved here, so a failed refresh must not read as a
+    // failed edit and hide the Undo.
+    await refreshSettings().catch((error) =>
+      console.error("Failed to refresh settings after learning:", error),
+    );
     const pairs = learned.map((l) => `${l.heard} → ${l.write}`);
     notify({
       level: "info",
