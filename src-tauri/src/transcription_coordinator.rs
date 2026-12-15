@@ -396,22 +396,33 @@ impl CoordinatorState {
                         locked,
                     ));
                 }
-                Stage::Recording(id) if id == &input.binding_id => {
+                Stage::Recording(id) => {
                     // A locked session ends on the next press. In toggle mode
                     // every press ends it, even if the recording began under a
                     // hold mode (the setting changed mid-recording) — otherwise
                     // nothing but Escape could stop it.
                     if self.is_locked() || input.mode == ShortcutActivation::Toggle {
-                        return Some(self.begin_processing(input.binding_id, input.hotkey_string));
+                        // Any transcribe binding may end the session, not only
+                        // the one that started it (mouse button starts, Ctrl+Space
+                        // sends). The stop runs under the recording's own binding:
+                        // the audio manager and the post-process choice belong to
+                        // the binding that started it.
+                        let recording_binding = id.clone();
+                        return Some(self.begin_processing(recording_binding, input.hotkey_string));
                     }
-                    // The key is still held (its release will end this
-                    // recording), so a repeated press means nothing.
-                    debug!("Ignoring press for '{}': key is held", input.binding_id);
+                    if id == &input.binding_id {
+                        // The key is still held (its release will end this
+                        // recording), so a repeated press means nothing.
+                        debug!("Ignoring press for '{}': key is held", input.binding_id);
+                    } else {
+                        // Another key is held to talk; only its release ends it.
+                        debug!(
+                            "Ignoring press for '{}': '{id}' is held to talk",
+                            input.binding_id
+                        );
+                    }
                 }
-                _ => debug!(
-                    "Ignoring press for '{}': another binding is recording",
-                    input.binding_id
-                ),
+                Stage::Processing => {}
             }
         } else if hold_to_talk
             && matches!(&self.stage, Stage::Recording(id) if id == &input.binding_id)
@@ -1588,6 +1599,121 @@ mod tests {
         assert!(matches!(
             state.on_input(input(ShortcutActivation::Toggle, true), t0 + ms(2000)),
             Some(Effect::Stop { .. })
+        ));
+    }
+
+    // ---------------------------------------------------------------------
+    // Cross-binding start and stop: a recording begun by one transcribe
+    // binding (the mouse button) is sent by another (Ctrl+Space), and back.
+    // ---------------------------------------------------------------------
+
+    fn input_for(binding: &str, mode: ShortcutActivation, is_pressed: bool) -> InputEvent {
+        InputEvent {
+            binding_id: binding.to_string(),
+            hotkey_string: binding.to_string(),
+            is_pressed,
+            mode,
+            hold_threshold: HOLD_THRESHOLD,
+            external: false,
+            received_at: Instant::now(),
+        }
+    }
+
+    fn expect_stop_for(effect: Option<Effect>, expected: &str) {
+        match effect {
+            Some(Effect::Stop { binding_id, .. }) => assert_eq!(binding_id, expected),
+            other => panic!("expected Stop for '{expected}', got {other:?}"),
+        }
+    }
+
+    /// Toggle mode: the press of the other binding stops a recording the first
+    /// one started, in both directions, and the stop is issued under the
+    /// recording's binding so the audio manager accepts it.
+    #[test]
+    fn toggle_other_binding_press_stops_recording_both_ways() {
+        let mode = ShortcutActivation::Toggle;
+        for (first, second) in [(BINDING, OTHER_BINDING), (OTHER_BINDING, BINDING)] {
+            let mut state = CoordinatorState::new();
+            let t0 = Instant::now();
+
+            assert!(matches!(
+                state.on_input(input_for(first, mode, true), t0),
+                Some(Effect::Start { .. })
+            ));
+            assert!(state
+                .on_input(input_for(first, mode, false), t0 + ms(80))
+                .is_none());
+            expect_stop_for(
+                state.on_input(input_for(second, mode, true), t0 + ms(3000)),
+                first,
+            );
+            assert_eq!(state.stage, Stage::Processing);
+        }
+    }
+
+    /// Hold-or-toggle: a tap on one key locks the session, the other key's
+    /// press sends it.
+    #[test]
+    fn hold_or_toggle_locked_session_is_stopped_by_other_binding() {
+        let mode = ShortcutActivation::HoldOrToggle;
+        let mut state = CoordinatorState::new();
+        let t0 = Instant::now();
+
+        state.on_input(input_for(OTHER_BINDING, mode, true), t0);
+        state.on_input(input_for(OTHER_BINDING, mode, false), t0 + ms(100));
+        assert!(state.on_grace_expired().is_none());
+        assert!(state.is_locked());
+
+        expect_stop_for(
+            state.on_input(input_for(BINDING, mode, true), t0 + ms(4000)),
+            OTHER_BINDING,
+        );
+        // The stopping key's release lands in the busy window and is ignored.
+        assert!(state
+            .on_input(input_for(BINDING, mode, false), t0 + ms(4090))
+            .is_none());
+        assert!(state.on_processing_finished().is_none());
+    }
+
+    /// Push-to-talk: while one key is held to talk, a press of the other key
+    /// does not cut the recording off; the held key's release still ends it.
+    #[test]
+    fn push_to_talk_other_binding_press_does_not_stop_held_recording() {
+        let mode = ShortcutActivation::PushToTalk;
+        let mut state = CoordinatorState::new();
+        let t0 = Instant::now();
+
+        assert!(matches!(
+            state.on_input(input_for(OTHER_BINDING, mode, true), t0),
+            Some(Effect::Start { .. })
+        ));
+        assert!(state
+            .on_input(input_for(BINDING, mode, true), t0 + ms(500))
+            .is_none());
+        assert!(state
+            .on_input(input_for(BINDING, mode, false), t0 + ms(600))
+            .is_none());
+        assert_eq!(state.stage, Stage::Recording(OTHER_BINDING.to_string()));
+
+        assert!(state
+            .on_input(input_for(OTHER_BINDING, mode, false), t0 + ms(900))
+            .is_none());
+        expect_stop_for(state.on_grace_expired(), OTHER_BINDING);
+    }
+
+    /// Cancel resets a session another binding could have ended.
+    #[test]
+    fn cancel_clears_toggle_session_started_by_other_binding() {
+        let mode = ShortcutActivation::Toggle;
+        let mut state = CoordinatorState::new();
+        let t0 = Instant::now();
+
+        state.on_input(input_for(OTHER_BINDING, mode, true), t0);
+        state.on_cancel(true);
+        assert_eq!(state.stage, Stage::Idle);
+        assert!(matches!(
+            state.on_input(input_for(BINDING, mode, true), t0 + ms(2000)),
+            Some(Effect::Start { .. })
         ));
     }
 
