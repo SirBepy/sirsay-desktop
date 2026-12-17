@@ -1382,8 +1382,12 @@ impl ShortcutAction for TranscribeAction {
                                         // footer instead.
                                         let sending = follow_up == Some(TrailingCommand::PressSend);
                                         // Registered before the cancel button shows, so
-                                        // a click on it always finds a countdown.
-                                        let countdown = sending.then(crate::send_countdown::begin);
+                                        // a click on it always finds a countdown. Not
+                                        // when a newer recording owns the UI: its cancel
+                                        // must not be taken by this send, which then
+                                        // does not go ahead.
+                                        let countdown = (sending && owns_ui())
+                                            .then(crate::send_countdown::begin);
                                         match (owns_ui(), notice) {
                                             (true, notice) if sending => {
                                                 if let Some(notice) = notice {
