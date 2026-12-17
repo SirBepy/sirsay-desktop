@@ -1381,6 +1381,9 @@ impl ShortcutAction for TranscribeAction {
                                         // this dictation stays in the tray and
                                         // footer instead.
                                         let sending = follow_up == Some(TrailingCommand::PressSend);
+                                        // Registered before the cancel button shows, so
+                                        // a click on it always finds a countdown.
+                                        let countdown = sending.then(crate::send_countdown::begin);
                                         match (owns_ui(), notice) {
                                             (true, notice) if sending => {
                                                 if let Some(notice) = notice {
@@ -1417,10 +1420,12 @@ impl ShortcutAction for TranscribeAction {
                                                 }
                                             }
                                             Some(TrailingCommand::PressSend) => {
-                                                let go =
-                                                    crate::send_countdown::wait_to_send(|| {
-                                                        !owns_ui()
-                                                    });
+                                                let go = countdown.is_some_and(|countdown| {
+                                                    crate::send_countdown::wait_to_send(
+                                                        countdown,
+                                                        || !owns_ui(),
+                                                    )
+                                                });
                                                 // A newer session may own the overlay by now.
                                                 if owns_ui() {
                                                     utils::hide_recording_overlay(&ah_clone);

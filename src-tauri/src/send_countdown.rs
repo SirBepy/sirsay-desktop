@@ -65,17 +65,39 @@ fn is_keyboard_key(key: &handy_keys::Key) -> bool {
     )
 }
 
-/// Blocks for [`SEND_DELAY`]. Returns true if Enter should now be pressed, and
-/// false if the user cancelled. `superseded` says a newer recording took over.
-pub fn wait_to_send(superseded: impl Fn() -> bool) -> bool {
-    let _pending = Pending::start();
-    let epoch = CANCEL_EPOCH.load(Ordering::SeqCst);
+/// A send that is about to wait. It exists before the overlay shows its cancel
+/// button, so a click on that button always finds a countdown to stop, and a
+/// key pressed from then on is seen.
+pub struct Countdown {
+    _pending: Pending,
+    epoch: u64,
+    listener: Option<handy_keys::KeyboardListener>,
+}
 
+/// Registers the countdown. Call it before showing the cancel button.
+pub fn begin() -> Countdown {
+    let pending = Pending::start();
+    let epoch = CANCEL_EPOCH.load(Ordering::SeqCst);
     // Without a listener the overlay button still cancels; say so, because the
     // user was promised that any key does too.
     let listener = handy_keys::KeyboardListener::new()
         .map_err(|e| warn!("Spoken send: cannot watch the keyboard to cancel: {e}"))
         .ok();
+    Countdown {
+        _pending: pending,
+        epoch,
+        listener,
+    }
+}
+
+/// Blocks for [`SEND_DELAY`]. Returns true if Enter should now be pressed, and
+/// false if the user cancelled. `superseded` says a newer recording took over.
+pub fn wait_to_send(countdown: Countdown, superseded: impl Fn() -> bool) -> bool {
+    let Countdown {
+        _pending,
+        epoch,
+        listener,
+    } = countdown;
     let mut key_pressed = false;
 
     let go = wait_unless(

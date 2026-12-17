@@ -107,6 +107,11 @@ pub fn apply(text: &str, settings: CommandSettings) -> Parsed {
     let mut parsed = take_trailing(text, settings);
     if settings.line_breaks {
         parsed.text = apply_line_breaks(&parsed.text);
+        // "hello new line press send" must not paste a dangling line break that
+        // the Enter then follows.
+        if parsed.command.is_some() {
+            parsed.text.truncate(parsed.text.trim_end().len());
+        }
     }
     parsed
 }
@@ -276,5 +281,14 @@ mod tests {
             },
         );
         assert_eq!(p.text, "Hello new line world");
+    }
+
+    #[test]
+    fn a_break_right_before_the_command_leaves_no_dangling_newline() {
+        let p = apply("hello new line press send", ALL);
+        assert_eq!(p.text, "hello");
+        assert_eq!(p.command, Some(TrailingCommand::PressSend));
+        // Without a command the break stays.
+        assert_eq!(apply("hello new line", ALL).text, "hello\n");
     }
 }

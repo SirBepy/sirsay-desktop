@@ -173,7 +173,8 @@ impl Snippets {
     }
 
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(json)
+        // Notepad saves a byte order mark, which serde_json rejects.
+        serde_json::from_str(json.trim_start_matches('\u{feff}'))
     }
 
     pub fn to_json(&self) -> String {
@@ -324,6 +325,11 @@ mod tests {
             })
         );
         assert_eq!(Snippets::from_json(&s.to_json()).unwrap(), s);
+        // A file edited in Notepad starts with a byte order mark.
+        assert_eq!(
+            Snippets::from_json(&format!("\u{feff}{}", s.to_json())).unwrap(),
+            s
+        );
     }
 
     #[test]

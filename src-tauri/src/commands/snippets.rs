@@ -19,7 +19,12 @@ pub fn expand_for_dictation(app: &AppHandle, text: String) -> String {
     let Ok(path) = snippets_path(app) else {
         return text;
     };
-    match Snippets::load(&path) {
+    // A save renames over the file, which Windows refuses while it is open.
+    let loaded = {
+        let _guard = SNIPPETS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        Snippets::load(&path)
+    };
+    match loaded {
         Ok(snippets) => snippets.expand(&text),
         Err(e) => {
             log::warn!("Skipping snippets: {e}");
