@@ -8,6 +8,7 @@ mod catalog;
 mod chinese_script;
 pub mod cli;
 mod clipboard;
+mod cloud_cleanup;
 mod commands;
 pub mod engine_supervisor;
 mod fix_last;
@@ -198,6 +199,11 @@ fn should_force_show_permissions_window(app: &AppHandle) -> bool {
 }
 
 fn initialize_core_logic(app_handle: &AppHandle) {
+    // The cloud cleanup key's credential entry is named after the app
+    // identifier, so a test build with its own identifier never touches the
+    // installed app's key.
+    cloud_cleanup::init(&app_handle.config().identifier);
+
     // Note: Enigo (keyboard/mouse simulation) is NOT initialized here.
     // The frontend is responsible for calling the `initialize_enigo` command
     // after onboarding completes. This avoids triggering permission dialogs
@@ -846,6 +852,14 @@ pub fn run(cli_args: CliArgs) {
             commands::snippets::get_snippets,
             commands::snippets::save_snippet,
             commands::snippets::delete_snippet,
+            commands::cloud_cleanup::change_cloud_cleanup_enabled_setting,
+            commands::cloud_cleanup::change_cloud_cleanup_provider_setting,
+            commands::cloud_cleanup::change_cloud_cleanup_base_url_setting,
+            commands::cloud_cleanup::change_cloud_cleanup_model_setting,
+            commands::cloud_cleanup::set_cloud_cleanup_key,
+            commands::cloud_cleanup::clear_cloud_cleanup_key,
+            commands::cloud_cleanup::cloud_cleanup_has_key,
+            commands::cloud_cleanup::test_cloud_cleanup,
             shortcut::change_voice_line_breaks_setting,
             shortcut::change_voice_press_enter_setting,
             shortcut::change_voice_press_send_setting,

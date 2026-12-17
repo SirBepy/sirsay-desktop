@@ -719,6 +719,57 @@
         "cancel": "Cancel·leu",
         "selectToEdit": "Seleccioneu una indicació more amunt per veure'n i editar-ne els detalls.",
         "createFirst": "Feu clic a «Creeu una indicació nova» més amunt per crear la primera indicació de postprocessament."
+      },
+      "cloud": {
+        "title": "Cloud cleanup (your own API key)",
+        "disclosure": "Off by default. When on, the text of each dictation that gets cleaned up is sent over the internet to the provider you pick, using your own API key. Audio never leaves this PC. If the cloud takes longer than 15 seconds, rejects the key or fails, the local cleanup runs instead, so a dictation is never lost.",
+        "enable": {
+          "title": "Use a cloud model for cleanup",
+          "description": "The dictated text, never audio, leaves this PC for the provider below."
+        },
+        "provider": {
+          "title": "Provider",
+          "description": "Anthropic, or any service that speaks the OpenAI chat format.",
+          "anthropic": "Anthropic",
+          "openai": "OpenAI-compatible"
+        },
+        "baseUrl": {
+          "title": "Base URL",
+          "description": "Must start with https. A server on this PC may use http.",
+          "placeholder": "https://api.openai.com/v1"
+        },
+        "model": {
+          "title": "Model",
+          "description": "The model name to ask for, exactly as the provider spells it.",
+          "placeholderAnthropic": "e.g. claude-haiku-5-5",
+          "placeholderOpenai": "e.g. gpt-4o-mini"
+        },
+        "apiKey": {
+          "title": "API key",
+          "description": "Stored in the system credential store (Windows Credential Manager), never in the settings file, logs or History. It cannot be shown again, only replaced or removed.",
+          "placeholder": "Paste your API key",
+          "saved": "A key is saved in the credential store.",
+          "notSaved": "No key saved.",
+          "save": "Save key",
+          "remove": "Remove key",
+          "invalid": "That does not look like an API key.",
+          "saveFailed": "The key could not be saved or removed."
+        },
+        "test": {
+          "title": "Test",
+          "description": "Sends a made-up sentence to the provider with the saved model and key. None of your dictations are used.",
+          "button": "Test connection",
+          "running": "Testing...",
+          "result": {
+            "ok": "It works: the cloud model answered.",
+            "not_configured": "Fill in the model name (and the base URL) first.",
+            "missing_key": "Save an API key first.",
+            "key_rejected": "The provider rejected the key.",
+            "timeout": "No answer within 15 seconds.",
+            "network": "Could not reach the provider.",
+            "failed": "The provider answered with an error."
+          }
+        }
       }
     },
     "history": {
@@ -762,7 +813,9 @@
       "diffEdited": "Your changes are highlighted. Struck-out words are what was heard.",
       "diffCleanup": "Highlighted: words the cleanup changed. Struck-out words are what was heard.",
       "showCleanup": "Show cleanup changes",
-      "hideCleanup": "Hide cleanup changes"
+      "hideCleanup": "Hide cleanup changes",
+      "cloudCleanup": "Cloud",
+      "cloudCleanupTitle": "Cleaned up with your cloud model: the text of this take was sent to the provider."
     },
     "debug": {
       "title": "Depuració",

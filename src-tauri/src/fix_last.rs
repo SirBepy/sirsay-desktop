@@ -98,6 +98,7 @@ mod tests {
             language_source: None,
             cancelled: false,
             edited_from: edited_from.map(str::to_string),
+            cloud_cleanup: false,
         }
     }
 

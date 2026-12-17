@@ -127,6 +127,10 @@ windows = { version = "0.61.3", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 winreg = "0.55"
+# Windows Credential Manager: holds the cloud cleanup API key, so it is never
+# written to settings_store.json. 3.6.3 is the last release before the 4.x
+# store-crate split; only the native Windows backend is enabled.
+keyring = { version = "=3.6.3", default-features = false, features = ["windows-native"] }
 # WASAPI loopback (a meeting's system audio track): an output device opened as
 # an input. The audio library handy-recorder is built on, at the version it
 # pins, so it adds no new crate; handy-recorder only lists microphones.
@@ -179,6 +183,8 @@ objc2 = "0.6"
 objc2-foundation = "0.3"
 objc2-app-kit = "0.3"
 objc2-service-management = "0.3.2"
+# The macOS Keychain holds the cloud cleanup API key (see the Windows entry).
+keyring = { version = "=3.6.3", default-features = false, features = ["apple-native"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # PRIMARY selection access for Shift+Insert paste (already in the tree via the clipboard plugin).

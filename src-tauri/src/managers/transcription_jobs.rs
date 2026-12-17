@@ -405,6 +405,7 @@ impl TranscriptionJobManager {
             history_text(&get_settings(&self.app), text),
             processed.post_processed_text,
             processed.post_process_prompt,
+            processed.cloud_cleanup,
             language,
         )?;
         Ok(JobEnd::Finished {

@@ -1,3 +1,4 @@
+use crate::cloud_cleanup::CloudCleanupProvider;
 use crate::glossary::Glossary;
 use crate::utils;
 use log::{debug, warn};
@@ -514,6 +515,19 @@ pub struct AppSettings {
     pub post_process_prompts: Vec<LLMPrompt>,
     #[serde(default)]
     pub post_process_selected_prompt_id: Option<String>,
+    /// Sends the dictated TEXT (never audio) to a cloud model for cleanup, with
+    /// the user's own API key, before the local cleanup is tried. Off until
+    /// the user turns it on. The key itself is NOT a setting: it lives in the
+    /// OS credential store (`cloud_cleanup`), so it can never be saved here.
+    #[serde(default)]
+    pub cloud_cleanup_enabled: bool,
+    #[serde(default)]
+    pub cloud_cleanup_provider: CloudCleanupProvider,
+    /// Used only by the OpenAI-compatible provider; Anthropic's is fixed.
+    #[serde(default)]
+    pub cloud_cleanup_base_url: String,
+    #[serde(default)]
+    pub cloud_cleanup_model: String,
     #[serde(default)]
     pub mute_while_recording: bool,
     #[serde(default)]
@@ -1140,6 +1154,10 @@ pub fn get_default_settings() -> AppSettings {
         post_process_models: default_post_process_models(),
         post_process_prompts: default_post_process_prompts(),
         post_process_selected_prompt_id: None,
+        cloud_cleanup_enabled: false,
+        cloud_cleanup_provider: CloudCleanupProvider::default(),
+        cloud_cleanup_base_url: String::new(),
+        cloud_cleanup_model: String::new(),
         mute_while_recording: false,
         append_trailing_space: false,
         app_language: default_app_language(),
@@ -2025,6 +2043,34 @@ mod tests {
         assert_eq!(
             settings.settings_schema_version,
             CURRENT_SETTINGS_SCHEMA_VERSION
+        );
+    }
+
+    #[test]
+    fn cloud_cleanup_is_off_by_default_and_never_holds_a_key() {
+        let settings = get_default_settings();
+        assert!(!settings.cloud_cleanup_enabled);
+        let old: AppSettings = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert!(!old.cloud_cleanup_enabled);
+
+        // The settings file carries exactly these four cloud fields; one for
+        // a key would put it in settings_store.json.
+        let json = serde_json::to_value(&settings).unwrap();
+        let mut cloud_fields: Vec<&String> = json
+            .as_object()
+            .unwrap()
+            .keys()
+            .filter(|k| k.starts_with("cloud_cleanup"))
+            .collect();
+        cloud_fields.sort();
+        assert_eq!(
+            cloud_fields,
+            [
+                "cloud_cleanup_base_url",
+                "cloud_cleanup_enabled",
+                "cloud_cleanup_model",
+                "cloud_cleanup_provider"
+            ]
         );
     }
 

@@ -43,6 +43,7 @@ const ADDED_COLUMNS: &[(&str, &str)] = &[
     ("language_source", "TEXT"),
     ("cancelled", "BOOLEAN"),
     ("edited_from", "TEXT"),
+    ("cloud_cleanup", "BOOLEAN"),
 ];
 
 /// Cancelled takes kept at once, apart from `history_limit`. They are one-off
@@ -53,7 +54,7 @@ const MAX_CANCELLED_ENTRIES: usize = 20;
 /// Every column a [`HistoryEntry`] is read from.
 const ENTRY_COLUMNS: &str = "id, file_name, timestamp, saved, title, transcription_text, \
     post_processed_text, post_process_prompt, post_process_requested, source_name, language, \
-    language_source, cancelled, edited_from";
+    language_source, cancelled, edited_from, cloud_cleanup";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 pub struct PaginatedHistory {
@@ -100,6 +101,9 @@ pub struct HistoryEntry {
     /// which words they changed; `None` for an entry never edited. A new
     /// transcription clears it.
     pub edited_from: Option<String>,
+    /// The cleanup text came from the user's own cloud model, so the dictated
+    /// text left this PC for that take.
+    pub cloud_cleanup: bool,
 }
 
 pub struct HistoryManager {
@@ -139,6 +143,7 @@ fn cancelled_entry(
         language_source: None,
         cancelled: true,
         edited_from: None,
+        cloud_cleanup: false,
     }
 }
 
@@ -320,6 +325,10 @@ impl HistoryManager {
             // NULL for every row written before the column existed.
             cancelled: row.get::<_, Option<bool>>("cancelled")?.unwrap_or(false),
             edited_from: row.get("edited_from")?,
+            // NULL for every row written before the column existed.
+            cloud_cleanup: row
+                .get::<_, Option<bool>>("cloud_cleanup")?
+                .unwrap_or(false),
         })
     }
 
@@ -336,6 +345,7 @@ impl HistoryManager {
         post_process_requested: bool,
         post_processed_text: Option<String>,
         post_process_prompt: Option<String>,
+        cloud_cleanup: bool,
         language: Option<LanguageDecision>,
     ) -> Result<HistoryEntry> {
         let (language, language_source) = split_language(language);
@@ -354,6 +364,7 @@ impl HistoryManager {
             language_source,
             cancelled: false,
             edited_from: None,
+            cloud_cleanup,
         })?;
 
         self.cleanup_old_entries()?;
@@ -414,6 +425,7 @@ impl HistoryManager {
             language_source: None,
             cancelled: false,
             edited_from: None,
+            cloud_cleanup: false,
         })
     }
 
@@ -462,8 +474,9 @@ impl HistoryManager {
                 source_name,
                 language,
                 language_source,
-                cancelled
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                cancelled,
+                cloud_cleanup
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 &entry.file_name,
                 entry.timestamp,
@@ -477,6 +490,7 @@ impl HistoryManager {
                 &entry.language,
                 entry.language_source.map(LanguageSource::as_str),
                 entry.cancelled,
+                entry.cloud_cleanup,
             ],
         )?;
         entry.id = conn.last_insert_rowid();
@@ -490,6 +504,7 @@ impl HistoryManager {
         transcription_text: String,
         post_processed_text: Option<String>,
         post_process_prompt: Option<String>,
+        cloud_cleanup: bool,
         language: Option<LanguageDecision>,
     ) -> Result<HistoryEntry> {
         let conn = self.get_connection()?;
@@ -499,6 +514,7 @@ impl HistoryManager {
             transcription_text,
             post_processed_text,
             post_process_prompt,
+            cloud_cleanup,
             language,
         )?;
 
@@ -523,6 +539,7 @@ impl HistoryManager {
         transcription_text: String,
         post_processed_text: Option<String>,
         post_process_prompt: Option<String>,
+        cloud_cleanup: bool,
         language: Option<LanguageDecision>,
     ) -> Result<HistoryEntry> {
         let (language, language_source) = split_language(language);
@@ -535,7 +552,8 @@ impl HistoryManager {
                  language_source = ?5,
                  timestamp = CASE WHEN COALESCE(cancelled, 0) = 1 THEN ?7 ELSE timestamp END,
                  cancelled = 0,
-                 edited_from = NULL
+                 edited_from = NULL,
+                 cloud_cleanup = ?8
              WHERE id = ?6",
             params![
                 transcription_text,
@@ -546,7 +564,8 @@ impl HistoryManager {
                 id,
                 // A take transcribed late joins the dictations as the newest,
                 // so the next dictation's retention does not prune it at once.
-                Utc::now().timestamp()
+                Utc::now().timestamp(),
+                cloud_cleanup
             ],
         )?;
 
@@ -966,7 +985,8 @@ mod tests {
                 language TEXT,
                 language_source TEXT,
                 cancelled BOOLEAN,
-                edited_from TEXT
+                edited_from TEXT,
+                cloud_cleanup BOOLEAN
             );",
         )
         .expect("create transcription_history table");
@@ -1086,6 +1106,50 @@ mod tests {
     }
 
     #[test]
+    fn a_take_cleaned_in_the_cloud_is_marked_and_a_retry_rewrites_the_mark() {
+        let conn = setup_conn();
+        let mut entry = cancelled_entry("handy-7.wav".to_string(), 7, String::new(), false);
+        entry.cloud_cleanup = true;
+        HistoryManager::insert_row(&conn, &mut entry).expect("insert entry");
+        let stored = HistoryManager::get_latest_entry_with_conn(&conn)
+            .unwrap()
+            .unwrap();
+        assert!(stored.cloud_cleanup);
+
+        let retried = HistoryManager::write_transcription(
+            &conn,
+            entry.id,
+            "again".to_string(),
+            Some("Again.".to_string()),
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+        assert!(!retried.cloud_cleanup, "the retry was cleaned locally");
+    }
+
+    #[test]
+    fn a_database_from_before_the_cloud_mark_opens_with_no_mark() {
+        // The table as it was before the column: migrations plus the older extras.
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(MIGRATIONS.to_vec())
+            .to_latest(&mut conn)
+            .unwrap();
+        conn.execute(
+            "INSERT INTO transcription_history (file_name, timestamp, title, transcription_text)
+             VALUES ('a.wav', 1, 't', 'old take')",
+            [],
+        )
+        .unwrap();
+        HistoryManager::apply_migrations(&mut conn).unwrap();
+        let old = HistoryManager::get_latest_entry_with_conn(&conn)
+            .unwrap()
+            .unwrap();
+        assert!(!old.cloud_cleanup);
+    }
+
+    #[test]
     fn transcribing_a_cancelled_take_makes_it_an_ordinary_entry() {
         let conn = setup_conn();
         let mut entry = cancelled_entry("handy-7.wav".to_string(), 7, String::new(), false);
@@ -1097,6 +1161,7 @@ mod tests {
             "hello there".to_string(),
             None,
             None,
+            false,
             None,
         )
         .expect("write transcription");
@@ -1134,6 +1199,7 @@ mod tests {
             "tell Sersei".to_string(),
             None,
             None,
+            false,
             None,
         )
         .unwrap();
@@ -1157,6 +1223,7 @@ mod tests {
             "second try".to_string(),
             None,
             None,
+            false,
             None,
         )
         .expect("write transcription");

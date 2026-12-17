@@ -5,6 +5,7 @@ import type {
   AppSettings as Settings,
   AudioDevice,
   PostProcessApiFormat,
+  CloudCleanupProvider,
   ChineseScript,
   TranscribeAcceleratorSetting,
   ShortcutActivation,
@@ -208,6 +209,14 @@ const settingUpdaters: {
     commands.changeVoicePressEnterSetting(value as boolean),
   voice_press_send: (value) =>
     commands.changeVoicePressSendSetting(value as boolean),
+  cloud_cleanup_enabled: (value) =>
+    commands.changeCloudCleanupEnabledSetting(value as boolean),
+  cloud_cleanup_provider: (value) =>
+    commands.changeCloudCleanupProviderSetting(value as CloudCleanupProvider),
+  cloud_cleanup_base_url: (value) =>
+    commands.changeCloudCleanupBaseUrlSetting(value as string),
+  cloud_cleanup_model: (value) =>
+    commands.changeCloudCleanupModelSetting(value as string),
   filler_word_removal_enabled: (value) =>
     commands.changeFillerWordRemovalEnabledSetting(value as boolean),
   chinese_script: (value) =>

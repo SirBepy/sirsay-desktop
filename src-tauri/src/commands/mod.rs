@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod cloud_cleanup;
 pub mod fix_last;
 pub mod glossary;
 pub mod history;

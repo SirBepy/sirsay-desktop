@@ -155,6 +155,8 @@ const ANTHROPIC_MAX_TOKENS: u32 = 4096;
 struct AnthropicMessagesRequest {
     model: String,
     max_tokens: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system: Option<String>,
     messages: Vec<ChatMessage>,
 }
 
@@ -208,18 +210,17 @@ fn build_headers(provider: &PostProcessProvider, api_key: &str) -> Result<Header
     // Provider-specific auth headers
     if !api_key.is_empty() {
         if provider.api_format == PostProcessApiFormat::Anthropic {
-            headers.insert(
-                "x-api-key",
-                HeaderValue::from_str(api_key)
-                    .map_err(|e| format!("Invalid API key header value: {}", e))?,
-            );
+            let mut value = HeaderValue::from_str(api_key)
+                .map_err(|e| format!("Invalid API key header value: {}", e))?;
+            // Keeps the key out of any Debug output of the request.
+            value.set_sensitive(true);
+            headers.insert("x-api-key", value);
             headers.insert("anthropic-version", HeaderValue::from_static("2023-06-01"));
         } else {
-            headers.insert(
-                AUTHORIZATION,
-                HeaderValue::from_str(&format!("Bearer {}", api_key))
-                    .map_err(|e| format!("Invalid authorization header value: {}", e))?,
-            );
+            let mut value = HeaderValue::from_str(&format!("Bearer {}", api_key))
+                .map_err(|e| format!("Invalid authorization header value: {}", e))?;
+            value.set_sensitive(true);
+            headers.insert(AUTHORIZATION, value);
         }
     }
 
@@ -247,7 +248,7 @@ impl ProviderClient {
 /// Whether the URL points at this machine. reqwest has no built-in proxy
 /// bypass for loopback, so a system proxy would otherwise capture requests to
 /// a local server.
-fn is_loopback(url: &str) -> bool {
+pub(crate) fn is_loopback(url: &str) -> bool {
     let Ok(url) = reqwest::Url::parse(url) else {
         return false;
     };
@@ -268,11 +269,25 @@ fn is_loopback(url: &str) -> bool {
 /// connects directly for loopback providers. A short idle timeout and TCP
 /// keepalive keep the pool from handing out connections that died during sleep
 /// or a network change.
-fn shared_client(base_url: &str) -> Result<&'static reqwest::Client, String> {
+///
+/// `follow_redirects` is false for the cloud cleanup: its https-or-loopback
+/// check only sees the configured URL, so a redirect to plain http or another
+/// host must not carry the dictated text and the key along.
+fn shared_client(
+    base_url: &str,
+    follow_redirects: bool,
+) -> Result<&'static reqwest::Client, String> {
     static PROXIED: OnceLock<reqwest::Client> = OnceLock::new();
     static DIRECT: OnceLock<reqwest::Client> = OnceLock::new();
+    static PROXIED_NO_REDIRECT: OnceLock<reqwest::Client> = OnceLock::new();
+    static DIRECT_NO_REDIRECT: OnceLock<reqwest::Client> = OnceLock::new();
     let direct = is_loopback(base_url);
-    let cell = if direct { &DIRECT } else { &PROXIED };
+    let cell = match (direct, follow_redirects) {
+        (true, true) => &DIRECT,
+        (false, true) => &PROXIED,
+        (true, false) => &DIRECT_NO_REDIRECT,
+        (false, false) => &PROXIED_NO_REDIRECT,
+    };
     if let Some(client) = cell.get() {
         return Ok(client);
     }
@@ -282,6 +297,9 @@ fn shared_client(base_url: &str) -> Result<&'static reqwest::Client, String> {
         .connect_timeout(Duration::from_secs(10));
     if direct {
         builder = builder.no_proxy();
+    }
+    if !follow_redirects {
+        builder = builder.redirect(reqwest::redirect::Policy::none());
     }
     let client = builder
         .build()
@@ -329,7 +347,10 @@ pub async fn warm_up_local_model(
 /// Create an HTTP client with provider-specific headers
 fn create_client(provider: &PostProcessProvider, api_key: &str) -> Result<ProviderClient, String> {
     Ok(ProviderClient {
-        client: shared_client(&provider.base_url)?,
+        client: shared_client(
+            &provider.base_url,
+            provider.id != crate::cloud_cleanup::PROVIDER_ID,
+        )?,
         headers: build_headers(provider, api_key)?,
     })
 }
@@ -458,7 +479,7 @@ pub async fn send_chat_completion(
     disable_reasoning: bool,
 ) -> Result<Option<String>, String> {
     if provider.api_format == PostProcessApiFormat::Anthropic {
-        return send_anthropic_message(provider, api_key, model, prompt).await;
+        return send_anthropic_message(provider, api_key, model, None, prompt).await;
     }
 
     send_chat_completion_with_schema(
@@ -627,6 +648,22 @@ pub async fn send_chat_completion_with_schema(
     Ok(choice.message.content)
 }
 
+/// One cleanup request for the cloud cleanup: an optional system prompt and the
+/// text, in whichever format the provider speaks. No structured output and no
+/// reasoning fields, so any compatible endpoint accepts it.
+pub async fn send_cleanup_request(
+    provider: &PostProcessProvider,
+    api_key: String,
+    model: &str,
+    system: Option<String>,
+    user: String,
+) -> Result<Option<String>, String> {
+    if provider.api_format == PostProcessApiFormat::Anthropic {
+        return send_anthropic_message(provider, api_key, model, system, user).await;
+    }
+    send_chat_completion_with_schema(provider, api_key, model, user, system, None, false).await
+}
+
 /// Send a single-prompt request to an Anthropic Messages API (`/messages`).
 /// Used by every provider with the Anthropic format (the built-in Anthropic
 /// provider and a custom provider set to it). None of them use structured
@@ -636,6 +673,7 @@ async fn send_anthropic_message(
     provider: &PostProcessProvider,
     api_key: String,
     model: &str,
+    system: Option<String>,
     prompt: String,
 ) -> Result<Option<String>, String> {
     let url = format!("{}/messages", provider.base_url.trim_end_matches('/'));
@@ -648,6 +686,7 @@ async fn send_anthropic_message(
     let request_body = AnthropicMessagesRequest {
         model: model.to_string(),
         max_tokens: ANTHROPIC_MAX_TOKENS,
+        system,
         messages: vec![ChatMessage {
             role: "user".to_string(),
             content: prompt,
@@ -1067,6 +1106,7 @@ mod tests {
         let request = AnthropicMessagesRequest {
             model: "claude-haiku".to_string(),
             max_tokens: ANTHROPIC_MAX_TOKENS,
+            system: None,
             messages: vec![ChatMessage {
                 role: "user".to_string(),
                 content: "hi".to_string(),

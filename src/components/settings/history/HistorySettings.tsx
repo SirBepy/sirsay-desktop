@@ -10,6 +10,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { readFile } from "@tauri-apps/plugin-fs";
 import {
   Check,
+  Cloud,
   Copy,
   FileAudio,
   FilePlus,
@@ -598,6 +599,15 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           {untranscribedCancel && (
             <span className="shrink-0 rounded-full bg-wash border border-line px-2 py-0.5 text-xs font-medium text-ink-2">
               {t("settings.history.cancelled")}
+            </span>
+          )}
+          {entry.cloud_cleanup && (
+            <span
+              className="shrink-0 flex items-center gap-1 rounded-full bg-wash border border-line px-2 py-0.5 text-xs font-medium text-ink-2"
+              title={t("settings.history.cloudCleanupTitle")}
+            >
+              <Cloud width={12} height={12} />
+              {t("settings.history.cloudCleanup")}
             </span>
           )}
           {entry.source_name && (

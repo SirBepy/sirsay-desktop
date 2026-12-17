@@ -120,6 +120,8 @@ fn cleanup_label(
 ) -> &'static str {
     if !requested {
         "off"
+    } else if processed.cloud_cleanup {
+        "cloud"
     } else if processed.post_processed_text.is_some() {
         "ran"
     } else if processed.post_process_failed {
@@ -400,6 +402,31 @@ fn warm_up_post_processor(settings: AppSettings) {
     });
 }
 
+/// The selected cleanup prompt with the dash rule and the names line added in
+/// code, exactly as the local and the cloud cleanup both send it. The `Err` is
+/// a log line that never carries the prompt.
+fn cleanup_prompt(settings: &AppSettings) -> Result<String, String> {
+    let Some(selected_prompt_id) = &settings.post_process_selected_prompt_id else {
+        return Err("Post-processing skipped because no prompt is selected".to_string());
+    };
+    let Some(prompt) = settings
+        .post_process_prompts
+        .iter()
+        .find(|prompt| &prompt.id == selected_prompt_id)
+    else {
+        return Err(format!(
+            "Post-processing skipped because prompt '{selected_prompt_id}' was not found"
+        ));
+    };
+    if prompt.prompt.trim().is_empty() {
+        return Err("Post-processing skipped because the selected prompt is empty".to_string());
+    }
+    Ok(with_names_line(
+        with_dash_rule(prompt.prompt.clone(), settings.allow_em_dashes),
+        &settings.glossary,
+    ))
+}
+
 async fn post_process_transcription(
     settings: &AppSettings,
     transcription: &str,
@@ -431,38 +458,13 @@ async fn post_process_transcription(
         return PostProcessOutcome::Failed;
     }
 
-    let selected_prompt_id = match &settings.post_process_selected_prompt_id {
-        Some(id) => id.clone(),
-        None => {
-            debug!("Post-processing skipped because no prompt is selected");
+    let prompt = match cleanup_prompt(settings) {
+        Ok(prompt) => prompt,
+        Err(why) => {
+            debug!("{why}");
             return PostProcessOutcome::Failed;
         }
     };
-
-    let prompt = match settings
-        .post_process_prompts
-        .iter()
-        .find(|prompt| prompt.id == selected_prompt_id)
-    {
-        Some(prompt) => prompt.prompt.clone(),
-        None => {
-            debug!(
-                "Post-processing skipped because prompt '{}' was not found",
-                selected_prompt_id
-            );
-            return PostProcessOutcome::Failed;
-        }
-    };
-
-    if prompt.trim().is_empty() {
-        debug!("Post-processing skipped because the selected prompt is empty");
-        return PostProcessOutcome::Failed;
-    }
-
-    let prompt = with_names_line(
-        with_dash_rule(prompt, settings.allow_em_dashes),
-        &settings.glossary,
-    );
 
     debug!(
         "Starting LLM post-processing with provider '{}' (model: {})",
@@ -640,6 +642,8 @@ pub(crate) struct ProcessedTranscription {
     pub post_process_prompt: Option<String>,
     /// `final_text` is the bare transcript because post-processing failed.
     pub post_process_failed: bool,
+    /// The cleanup text came from the cloud model, not the local one.
+    pub cloud_cleanup: bool,
 }
 
 /// History is copied from (its tab and the tray), so what it keeps follows the
@@ -784,37 +788,118 @@ pub(crate) async fn clean_up(
     filtered: bool,
     post_process: bool,
 ) -> ProcessedTranscription {
+    clean_up_with(
+        settings,
+        &crate::cloud_cleanup::OsKeyStore,
+        crate::cloud_cleanup::CLOUD_TIMEOUT,
+        transcription,
+        filtered,
+        post_process,
+    )
+    .await
+}
+
+/// A reply that's blank once cleaned, or that answers the transcript instead
+/// of cleaning it, is no better than none.
+fn vet_cleanup(transcription: &str, text: String) -> PostProcessOutcome {
+    match non_blank_post_processed_text(text) {
+        Some(text) if !looks_like_answer(transcription, &text) => PostProcessOutcome::Done(text),
+        Some(_) => {
+            warn!("Post-processing answered the transcript; pasting the original");
+            PostProcessOutcome::Failed
+        }
+        None => PostProcessOutcome::Failed,
+    }
+}
+
+/// The configured (local) cleanup, bounded by [`POST_PROCESS_TIMEOUT`].
+async fn local_cleanup(settings: &AppSettings, transcription: &str) -> PostProcessOutcome {
+    match tokio::time::timeout(
+        POST_PROCESS_TIMEOUT,
+        post_process_transcription(settings, transcription),
+    )
+    .await
+    {
+        Ok(PostProcessOutcome::Done(text)) => vet_cleanup(transcription, text),
+        Ok(outcome) => outcome,
+        Err(_) => {
+            warn!(
+                "Post-processing timed out after {:?}; pasting the original transcription",
+                POST_PROCESS_TIMEOUT
+            );
+            PostProcessOutcome::Failed
+        }
+    }
+}
+
+/// The cleaned text from the cloud model, or `None` when the cloud is off, has
+/// no key, failed, timed out or gave an unusable reply. Logs the kind of
+/// failure, never the text, the prompt or the key.
+async fn try_cloud_cleanup(
+    settings: &AppSettings,
+    keys: &dyn crate::cloud_cleanup::KeyStore,
+    timeout: Duration,
+    transcription: &str,
+) -> Option<String> {
+    // Checked first: with the setting off nothing is read or sent.
+    if !crate::cloud_cleanup::is_active(settings) {
+        return None;
+    }
+    let Some(key) = crate::cloud_cleanup::stored_key(keys) else {
+        warn!("Cloud cleanup is on but no API key is saved; using the local cleanup");
+        return None;
+    };
+    let prompt = match cleanup_prompt(settings) {
+        Ok(prompt) => prompt,
+        Err(why) => {
+            debug!("{why}");
+            return None;
+        }
+    };
+    match crate::cloud_cleanup::request(settings, &key, &prompt, transcription, timeout).await {
+        Ok(reply) => {
+            let reply = strip_invisible_chars(strip_think_block(&reply));
+            match vet_cleanup(transcription, reply) {
+                PostProcessOutcome::Done(text) => Some(text),
+                _ => {
+                    warn!("Cloud cleanup gave no usable text; using the local cleanup");
+                    None
+                }
+            }
+        }
+        Err(failure) => {
+            warn!("Cloud cleanup failed ({failure:?}); using the local cleanup");
+            None
+        }
+    }
+}
+
+/// [`clean_up`] with the key store and the cloud's time limit given.
+pub(crate) async fn clean_up_with(
+    settings: &AppSettings,
+    keys: &dyn crate::cloud_cleanup::KeyStore,
+    cloud_timeout: Duration,
+    transcription: &str,
+    filtered: bool,
+    post_process: bool,
+) -> ProcessedTranscription {
     let mut final_text = transcription.to_string();
     let mut post_processed_text: Option<String> = None;
     let mut post_process_prompt: Option<String> = None;
     let mut post_process_failed = false;
 
+    let mut cloud_cleanup = false;
+
     if post_process && (filtered || !can_skip_cleanup(transcription)) {
-        // A reply that's blank once cleaned is no better than none.
-        let outcome = match tokio::time::timeout(
-            POST_PROCESS_TIMEOUT,
-            post_process_transcription(settings, &final_text),
-        )
-        .await
-        {
-            Ok(PostProcessOutcome::Done(text)) => match non_blank_post_processed_text(text) {
-                Some(text) if !looks_like_answer(transcription, &text) => {
-                    PostProcessOutcome::Done(text)
-                }
-                Some(_) => {
-                    warn!("Post-processing answered the transcript; pasting the original");
-                    PostProcessOutcome::Failed
-                }
-                None => PostProcessOutcome::Failed,
-            },
-            Ok(outcome) => outcome,
-            Err(_) => {
-                warn!(
-                    "Post-processing timed out after {:?}; pasting the original transcription",
-                    POST_PROCESS_TIMEOUT
-                );
-                PostProcessOutcome::Failed
+        // The cloud, when the user turned it on, gets the first try; whatever
+        // goes wrong there, the local cleanup still runs, so a dictation is
+        // never lost to a bad key or a slow network.
+        let outcome = match try_cloud_cleanup(settings, keys, cloud_timeout, transcription).await {
+            Some(text) => {
+                cloud_cleanup = true;
+                PostProcessOutcome::Done(text)
             }
+            None => local_cleanup(settings, transcription).await,
         };
         match outcome {
             PostProcessOutcome::Skipped => {}
@@ -855,6 +940,7 @@ pub(crate) async fn clean_up(
         post_processed_text,
         post_process_prompt,
         post_process_failed,
+        cloud_cleanup,
     }
 }
 
@@ -1253,6 +1339,7 @@ impl ShortcutAction for TranscribeAction {
                                     post_process,
                                     processed.post_processed_text.clone(),
                                     processed.post_process_prompt.clone(),
+                                    processed.cloud_cleanup,
                                     language,
                                 ) {
                                     Ok(_) => settle_spool(spool.as_deref()),
@@ -1492,6 +1579,7 @@ impl ShortcutAction for TranscribeAction {
                                     post_process,
                                     None,
                                     None,
+                                    false,
                                     None,
                                 ) {
                                     Ok(_) => settle_spool(spool.as_deref()),
@@ -1641,9 +1729,9 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
 #[cfg(test)]
 mod tests {
     use super::{
-        clean_up, complete_unless_cancelled, is_blank_transcription, non_blank_post_processed_text,
-        post_process_transcription, should_use_streaming_overlay, strip_invisible_chars,
-        strip_think_block, with_names_line, PostProcessOutcome,
+        clean_up, clean_up_with, complete_unless_cancelled, is_blank_transcription,
+        non_blank_post_processed_text, post_process_transcription, should_use_streaming_overlay,
+        strip_invisible_chars, strip_think_block, with_names_line, PostProcessOutcome,
     };
     use super::{new_recording_file_name, should_keep_cancelled, MIN_KEPT_CANCELLED_SAMPLES};
     use crate::glossary::{Glossary, GlossaryEntry, GlossarySource};
@@ -1931,6 +2019,7 @@ mod tests {
             post_processed_text: None,
             post_process_prompt: None,
             post_process_failed: true,
+            cloud_cleanup: false,
         };
         assert_eq!(
             super::cleanup_label(true, &failed, Duration::from_secs(30)),
@@ -2069,5 +2158,219 @@ mod tests {
         settings.paste_method = PasteMethod::CtrlV;
         settings.auto_submit = true;
         assert_eq!(follow_up_command(send, &settings, true), None);
+    }
+
+    // ---- cloud cleanup ----
+
+    use crate::cloud_cleanup::test_support::MemoryKeys;
+    use crate::cloud_cleanup::CloudCleanupProvider;
+
+    /// A fake key, obviously not real.
+    const FAKE_KEY: &str = "FAKE-not-a-real-key-0000";
+    const SPOKEN: &str = "um tell me the plan";
+    const CLEANED: &str = "Tell me the plan.";
+
+    /// Answers one request with `status` and a chat completion saying `content`.
+    fn serve_status(status: u16, content: &'static str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0; 8192];
+            let _ = stream.read(&mut request);
+            let body = format!(r#"{{"choices":[{{"message":{{"content":"{content}"}}}}]}}"#);
+            let response = format!(
+                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+        });
+        format!("http://{address}")
+    }
+
+    /// Takes the connection and never answers.
+    fn serve_silent() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            let held = listener.accept();
+            thread::sleep(Duration::from_secs(5));
+            drop(held);
+        });
+        format!("http://{address}")
+    }
+
+    /// Settings with the local cleanup at `local_url` and the cloud at `cloud_url`.
+    fn cloud_cleanup_settings(local_url: &str, cloud_url: &str, enabled: bool) -> AppSettings {
+        let mut settings = post_process_settings(local_url);
+        settings.cloud_cleanup_enabled = enabled;
+        settings.cloud_cleanup_provider = CloudCleanupProvider::OpenaiCompatible;
+        settings.cloud_cleanup_base_url = cloud_url.to_string();
+        settings.cloud_cleanup_model = "fake-model".to_string();
+        settings
+    }
+
+    fn clean_with(
+        settings: &AppSettings,
+        keys: &MemoryKeys,
+        cloud_timeout: Duration,
+    ) -> super::ProcessedTranscription {
+        tauri::async_runtime::block_on(clean_up_with(
+            settings,
+            keys,
+            cloud_timeout,
+            SPOKEN,
+            true,
+            true,
+        ))
+    }
+
+    /// Whether anything connected to the listener.
+    fn was_contacted(listener: &TcpListener) -> bool {
+        listener.set_nonblocking(true).unwrap();
+        listener.accept().is_ok()
+    }
+
+    #[test]
+    fn a_cloud_reply_is_the_cleanup_and_is_flagged() {
+        let cloud = serve_status(200, CLEANED);
+        let settings = cloud_cleanup_settings("http://127.0.0.1:1", &cloud, true);
+        let processed = clean_with(
+            &settings,
+            &MemoryKeys::with(FAKE_KEY),
+            Duration::from_secs(5),
+        );
+        assert!(processed.cloud_cleanup);
+        assert_eq!(processed.final_text, CLEANED);
+        assert!(!processed.post_process_failed);
+    }
+
+    #[test]
+    fn with_the_setting_off_nothing_is_sent_and_the_key_is_not_read() {
+        let cloud = TcpListener::bind("127.0.0.1:0").unwrap();
+        let cloud_url = format!("http://{}", cloud.local_addr().unwrap());
+        let local = serve_status(200, CLEANED);
+        let settings = cloud_cleanup_settings(&local, &cloud_url, false);
+        let keys = MemoryKeys::with(FAKE_KEY);
+        let processed = clean_with(&settings, &keys, Duration::from_secs(5));
+        assert!(!processed.cloud_cleanup);
+        assert_eq!(processed.final_text, CLEANED, "the local cleanup ran");
+        assert!(!was_contacted(&cloud));
+        assert_eq!(*keys.reads.lock().unwrap(), 0);
+    }
+
+    #[test]
+    fn a_default_install_never_contacts_a_cloud() {
+        let defaults = get_default_settings();
+        assert!(!defaults.cloud_cleanup_enabled);
+        let local = serve_status(200, CLEANED);
+        let mut settings = post_process_settings(&local);
+        // Leftover cloud fields from an earlier try, setting still off.
+        settings.cloud_cleanup_base_url = "http://127.0.0.1:1".to_string();
+        settings.cloud_cleanup_model = "fake-model".to_string();
+        let keys = MemoryKeys::with(FAKE_KEY);
+        let processed = clean_with(&settings, &keys, Duration::from_secs(5));
+        assert!(!processed.cloud_cleanup);
+        assert_eq!(*keys.reads.lock().unwrap(), 0);
+    }
+
+    #[test]
+    fn a_rejected_key_falls_back_to_the_local_cleanup() {
+        let cloud = serve_status(401, "no");
+        let local = serve_status(200, CLEANED);
+        let settings = cloud_cleanup_settings(&local, &cloud, true);
+        let processed = clean_with(
+            &settings,
+            &MemoryKeys::with(FAKE_KEY),
+            Duration::from_secs(5),
+        );
+        assert!(!processed.cloud_cleanup);
+        assert_eq!(processed.final_text, CLEANED);
+        assert!(!processed.post_process_failed);
+    }
+
+    #[test]
+    fn a_cloud_that_does_not_answer_in_time_falls_back_to_the_local_cleanup() {
+        let cloud = serve_silent();
+        let local = serve_status(200, CLEANED);
+        let settings = cloud_cleanup_settings(&local, &cloud, true);
+        let started = std::time::Instant::now();
+        let processed = clean_with(
+            &settings,
+            &MemoryKeys::with(FAKE_KEY),
+            Duration::from_millis(300),
+        );
+        assert!(!processed.cloud_cleanup);
+        assert_eq!(processed.final_text, CLEANED);
+        assert!(started.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
+    fn a_missing_key_falls_back_without_contacting_the_cloud() {
+        let cloud = TcpListener::bind("127.0.0.1:0").unwrap();
+        let cloud_url = format!("http://{}", cloud.local_addr().unwrap());
+        let local = serve_status(200, CLEANED);
+        let settings = cloud_cleanup_settings(&local, &cloud_url, true);
+        let processed = clean_with(&settings, &MemoryKeys::default(), Duration::from_secs(5));
+        assert!(!processed.cloud_cleanup);
+        assert_eq!(processed.final_text, CLEANED);
+        assert!(!was_contacted(&cloud));
+    }
+
+    #[test]
+    fn when_the_cloud_and_the_local_cleanup_both_fail_the_transcript_is_kept() {
+        let cloud = serve_status(500, "no");
+        let settings = cloud_cleanup_settings("http://127.0.0.1:1", &cloud, true);
+        let processed = clean_with(
+            &settings,
+            &MemoryKeys::with(FAKE_KEY),
+            Duration::from_secs(5),
+        );
+        assert!(!processed.cloud_cleanup);
+        assert!(processed.post_process_failed);
+        assert_eq!(processed.final_text, SPOKEN);
+    }
+
+    #[test]
+    fn a_cloud_reply_that_answers_the_transcript_is_not_used() {
+        let cloud = serve_status(200, "Sure, I am happy to help you with that plan today.");
+        let local = serve_status(200, CLEANED);
+        let settings = cloud_cleanup_settings(&local, &cloud, true);
+        let processed = clean_with(
+            &settings,
+            &MemoryKeys::with(FAKE_KEY),
+            Duration::from_secs(5),
+        );
+        assert!(!processed.cloud_cleanup);
+        assert_eq!(processed.final_text, CLEANED);
+    }
+
+    #[test]
+    fn the_cloud_gets_the_selected_prompt_untouched_plus_the_names_line() {
+        let (cloud, received) =
+            serve_capturing(r#"{"choices":[{"message":{"content":"Tell me the plan."}}]}"#);
+        let mut settings = cloud_cleanup_settings("http://127.0.0.1:1", &cloud, true);
+        settings.allow_em_dashes = true;
+        settings.glossary = sirsay_glossary();
+        let id = settings.post_process_selected_prompt_id.clone().unwrap();
+        let prompt = settings
+            .post_process_prompts
+            .iter_mut()
+            .find(|p| p.id == id)
+            .unwrap();
+        prompt.prompt = "FAKE-PROMPT-MARKER keep my words.".to_string();
+        let processed = clean_with(
+            &settings,
+            &MemoryKeys::with(FAKE_KEY),
+            Duration::from_secs(5),
+        );
+        assert!(processed.cloud_cleanup);
+        let request = received.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(
+            request.contains("FAKE-PROMPT-MARKER keep my words."),
+            "{request}"
+        );
+        assert!(request.contains("SirSay"), "{request}");
+        assert!(request.contains(SPOKEN), "{request}");
     }
 }

@@ -1078,6 +1078,60 @@ async deleteSnippet(trigger: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async changeCloudCleanupEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_cloud_cleanup_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeCloudCleanupProviderSetting(provider: CloudCleanupProvider) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_cloud_cleanup_provider_setting", { provider }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeCloudCleanupBaseUrlSetting(url: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_cloud_cleanup_base_url_setting", { url }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeCloudCleanupModelSetting(model: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_cloud_cleanup_model_setting", { model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setCloudCleanupKey(key: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_cloud_cleanup_key", { key }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async clearCloudCleanupKey() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("clear_cloud_cleanup_key") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async cloudCleanupHasKey() : Promise<boolean> {
+    return await TAURI_INVOKE("cloud_cleanup_has_key");
+},
+async testCloudCleanup() : Promise<CloudTestResult> {
+    return await TAURI_INVOKE("test_cloud_cleanup");
+},
 async changeVoiceLineBreaksSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_voice_line_breaks_setting", { enabled }) };
@@ -1311,7 +1365,18 @@ voice_press_enter?: boolean;
  * A dictation that ends in "press send" presses Enter after a short,
  * cancellable wait. Off until the user asks for it.
  */
-voice_press_send?: boolean;post_process_enabled?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; mute_while_recording?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; experimental_enabled?: boolean; lazy_stream_close?: boolean; 
+voice_press_send?: boolean;post_process_enabled?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; 
+/**
+ * Sends the dictated TEXT (never audio) to a cloud model for cleanup, with
+ * the user's own API key, before the local cleanup is tried. Off until
+ * the user turns it on. The key itself is NOT a setting: it lives in the
+ * OS credential store (`cloud_cleanup`), so it can never be saved here.
+ */
+cloud_cleanup_enabled?: boolean; cloud_cleanup_provider?: CloudCleanupProvider; 
+/**
+ * Used only by the OpenAI-compatible provider; Anthropic's is fixed.
+ */
+cloud_cleanup_base_url?: string; cloud_cleanup_model?: string; mute_while_recording?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; experimental_enabled?: boolean; lazy_stream_close?: boolean; 
 /**
  * Experimental, macOS only: move a Bluetooth headset (AirPods) to this
  * Mac while recording, so its microphone does not return silence while
@@ -1399,6 +1464,8 @@ export type ChineseScript =
  */
 "traditional_hk"
 export type ClipboardHandling = "dont_modify" | "copy_to_clipboard"
+export type CloudCleanupProvider = "anthropic" | "openai_compatible"
+export type CloudTestResult = "ok" | "not_configured" | "missing_key" | "key_rejected" | "timeout" | "network" | "failed"
 export type CustomSounds = { start: boolean; stop: boolean }
 export type Glossary = { version?: number; entries?: GlossaryEntry[]; blocked?: BlockedLearning[] }
 export type GlossaryEntry = {
@@ -1438,7 +1505,12 @@ cancelled: boolean;
  * which words they changed; `None` for an entry never edited. A new
  * transcription clears it.
  */
-edited_from: string | null }
+edited_from: string | null; 
+/**
+ * The cleanup text came from the user's own cloud model, so the dictated
+ * text left this PC for that take.
+ */
+cloud_cleanup: boolean }
 export type HistoryUpdatePayload = { action: "added"; entry: HistoryEntry } | { action: "updated"; entry: HistoryEntry } | { action: "deleted"; id: number } | { action: "toggled"; id: number }
 /**
  * Result of changing keyboard implementation
