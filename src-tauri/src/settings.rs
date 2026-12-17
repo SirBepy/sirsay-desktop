@@ -490,6 +490,16 @@ pub struct AppSettings {
     pub auto_submit: bool,
     #[serde(default)]
     pub auto_submit_key: AutoSubmitKey,
+    /// Spoken "new line" / "new paragraph" become a line break in the pasted text.
+    #[serde(default = "default_true")]
+    pub voice_line_breaks: bool,
+    /// A dictation that ends in "press enter" presses Enter after the paste.
+    #[serde(default = "default_true")]
+    pub voice_press_enter: bool,
+    /// A dictation that ends in "press send" presses Enter after a short,
+    /// cancellable wait. Off until the user asks for it.
+    #[serde(default)]
+    pub voice_press_send: bool,
     #[serde(default = "default_post_process_enabled")]
     pub post_process_enabled: bool,
     #[serde(default = "default_post_process_provider_id")]
@@ -703,6 +713,10 @@ fn default_paste_delay_after_ms() -> u64 {
 
 fn default_auto_submit() -> bool {
     false
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_history_limit() -> usize {
@@ -1116,6 +1130,9 @@ pub fn get_default_settings() -> AppSettings {
         clipboard_handling: ClipboardHandling::default(),
         auto_submit: default_auto_submit(),
         auto_submit_key: AutoSubmitKey::default(),
+        voice_line_breaks: true,
+        voice_press_enter: true,
+        voice_press_send: false,
         post_process_enabled: default_post_process_enabled(),
         post_process_provider_id: default_post_process_provider_id(),
         post_process_providers: default_post_process_providers(),
@@ -2009,6 +2026,17 @@ mod tests {
             settings.settings_schema_version,
             CURRENT_SETTINGS_SCHEMA_VERSION
         );
+    }
+
+    #[test]
+    fn spoken_send_is_off_by_default_and_the_other_commands_on() {
+        let settings = get_default_settings();
+        assert!(!settings.voice_press_send);
+        assert!(settings.voice_press_enter);
+        assert!(settings.voice_line_breaks);
+        // An older store with none of these keys reads the same way.
+        let old: AppSettings = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert!(!old.voice_press_send && old.voice_press_enter && old.voice_line_breaks);
     }
 
     #[cfg(not(target_os = "linux"))]

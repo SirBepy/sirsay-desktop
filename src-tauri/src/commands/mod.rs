@@ -4,6 +4,7 @@ pub mod glossary;
 pub mod history;
 pub mod meeting;
 pub mod models;
+pub mod snippets;
 pub mod transcription;
 
 use crate::settings::{

@@ -21,6 +21,7 @@ type OverlayState =
   | "streaming"
   | "transcribing"
   | "processing"
+  | "sending"
   | "notice"
   | "live_notice";
 
@@ -329,11 +330,15 @@ const RecordingOverlay: React.FC = () => {
     </div>
   );
 
+  // While a spoken "press send" waits, the dictation is already pasted, so the
+  // button stops only the send.
+  const cancelLabel =
+    state === "sending" ? t("overlay.cancelSend") : t("overlay.cancel");
   const cancelBtn = (
     <button
       className="sx"
-      aria-label={t("overlay.cancel")}
-      title={t("overlay.cancel")}
+      aria-label={cancelLabel}
+      title={cancelLabel}
       onClick={() => commands.cancelOperation()}
     >
       <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -475,9 +480,14 @@ const RecordingOverlay: React.FC = () => {
   // ---- Minimal overlay: exactly one row at a time — waveform (recording), or a
   // spinner + label (transcribing / processing). Never both. The pill animates its
   // width between them; the cancel button is in both rows so it stays put.
-  const working = state === "transcribing" || state === "processing";
+  const working =
+    state === "transcribing" || state === "processing" || state === "sending";
   const workLabel =
-    state === "processing" ? t("overlay.processing") : transcribingLabel;
+    state === "sending"
+      ? t("overlay.sending")
+      : state === "processing"
+        ? t("overlay.processing")
+        : transcribingLabel;
 
   return (
     <div

@@ -874,6 +874,16 @@ pub(crate) fn send_return_key(enigo: &mut Enigo, key_type: AutoSubmitKey) -> Res
     Ok(())
 }
 
+/// Presses Enter in the focused app, for a spoken "press enter" or "press
+/// send". Call from a worker thread: it sleeps and hops to the main thread.
+pub fn press_enter(app_handle: &AppHandle) -> Result<(), String> {
+    // Gives the paste time to land before the Enter, as auto-submit does.
+    std::thread::sleep(Duration::from_millis(50));
+    with_enigo(app_handle, |enigo| {
+        send_return_key(enigo, AutoSubmitKey::Enter)
+    })
+}
+
 fn should_send_auto_submit(auto_submit: bool, paste_method: PasteMethod) -> bool {
     auto_submit && paste_method != PasteMethod::None
 }

@@ -19,6 +19,7 @@
     "postProcessing": "Pascaproses",
     "history": "Riwayat",
     "glossary": "Glossary",
+    "voice": "Voice",
     "debug": "Debug",
     "about": "Tentang"
   },
@@ -983,6 +984,46 @@
         "saveFailed": "Could not save the glossary entry."
       }
     },
+    "voice": {
+      "commandsTitle": "Spoken commands",
+      "commandsDescription": "Words that act instead of being typed. They are applied after the cleanup and only change what is typed: History keeps the text as you said it.",
+      "lineBreaks": {
+        "title": "Say new line and new paragraph",
+        "description": "Saying \"new line\" or \"new paragraph\" puts a line break or a blank line in the text."
+      },
+      "pressEnter": {
+        "title": "Say press enter to press Enter",
+        "description": "Ending a dictation with \"press enter\" presses Enter after the text is typed. It only counts as the very last words, never inside a sentence."
+      },
+      "pressSend": {
+        "title": "Say press send to send",
+        "description": "Ending a dictation with the exact phrase \"press send\" (never the word send alone) waits 1.5 seconds, then presses Enter. Pressing any key or the cancel button in the overlay stops it. It never fires from words inside a sentence."
+      },
+      "snippets": {
+        "title": "Snippets",
+        "description": "A short phrase you say that is replaced by a longer text, such as your address. It matches whole words, in any case, after the cleanup.",
+        "add": "Add snippet",
+        "empty": "No snippets yet. Add one to expand a phrase into longer text.",
+        "triggerLabel": "When I say",
+        "triggerPlaceholder": "my address",
+        "expansionLabel": "Type this",
+        "expansionPlaceholder": "1 Main Street\nSpringfield",
+        "save": "Save",
+        "cancel": "Cancel",
+        "edit": "Edit {{trigger}}",
+        "delete": "Delete {{trigger}}",
+        "errors": {
+          "empty": "Fill in both what you say and the text.",
+          "too_long": "That is too long.",
+          "too_many": "There are too many snippets.",
+          "invalid": "The phrase must start and end with a letter or a number.",
+          "duplicate": "\"{{trigger}}\" is already a snippet.",
+          "not_found": "That snippet no longer exists.",
+          "saveFailed": "Could not save the snippet.",
+          "loadFailed": "Could not read the snippets file."
+        }
+      }
+    },
     "fixLast": {
       "title": "Fix last dictation",
       "open": {
@@ -1080,7 +1121,9 @@
     "transcribing": "Mentranskripsikan...",
     "processing": "Memproses...",
     "loadingModel": "Memuat model...",
-    "cancel": "Batalkan (rekaman tetap ada di Riwayat)"
+    "cancel": "Batalkan (rekaman tetap ada di Riwayat)",
+    "sending": "Sending...",
+    "cancelSend": "Cancel sending"
   },
   "secureInput": {
     "blockedWithCulprit_one": "{{name}} mungkin memblokir 1 pintasan",

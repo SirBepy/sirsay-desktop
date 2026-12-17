@@ -202,6 +202,12 @@ const settingUpdaters: {
   },
   allow_em_dashes: (value) =>
     commands.changeAllowEmDashesSetting(value as boolean),
+  voice_line_breaks: (value) =>
+    commands.changeVoiceLineBreaksSetting(value as boolean),
+  voice_press_enter: (value) =>
+    commands.changeVoicePressEnterSetting(value as boolean),
+  voice_press_send: (value) =>
+    commands.changeVoicePressSendSetting(value as boolean),
   filler_word_removal_enabled: (value) =>
     commands.changeFillerWordRemovalEnabledSetting(value as boolean),
   chinese_script: (value) =>

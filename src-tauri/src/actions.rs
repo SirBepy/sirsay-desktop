@@ -12,12 +12,15 @@ use crate::managers::transcription::policy::{live_decode, LiveDecode, ModelTrait
 use crate::managers::transcription::StreamWorkKind;
 use crate::managers::transcription::{Transcription, TranscriptionManager};
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
-use crate::settings::{get_settings, AppSettings, OverlayStyle, APPLE_INTELLIGENCE_PROVIDER_ID};
+use crate::settings::{
+    get_settings, AppSettings, OverlayStyle, PasteMethod, APPLE_INTELLIGENCE_PROVIDER_ID,
+};
 use crate::shortcut;
 use crate::tray::{set_tray_state, TrayIconState};
 use crate::utils::{
     self, show_processing_overlay, show_recording_overlay, show_transcribing_overlay,
 };
+use crate::voice_commands::{self, CommandSettings, TrailingCommand};
 use crate::TranscriptionCoordinator;
 use log::{debug, error, warn};
 use once_cell::sync::Lazy;
@@ -649,6 +652,26 @@ pub(crate) fn history_text(settings: &AppSettings, transcription: String) -> Str
     }
 }
 
+fn command_settings(settings: &AppSettings) -> CommandSettings {
+    CommandSettings {
+        line_breaks: settings.voice_line_breaks,
+        press_enter: settings.voice_press_enter,
+        press_send: settings.voice_press_send,
+    }
+}
+
+/// The key to press once the text is pasted, if the dictation asked for one
+/// and pressing it would not double up or land nowhere: not when the paste did
+/// not arrive, when nothing was pasted at all (paste method None), or when
+/// auto-submit already presses Enter after every paste.
+fn follow_up_command(
+    spoken: Option<TrailingCommand>,
+    settings: &AppSettings,
+    pasted: bool,
+) -> Option<TrailingCommand> {
+    spoken.filter(|_| pasted && !settings.auto_submit && settings.paste_method != PasteMethod::None)
+}
+
 /// A cancel while still recording keeps the audio only past this length
 /// (0.5 s at 16 kHz): a cancel this soon after starting is a mis-press, and
 /// History should not fill up with empty takes.
@@ -1237,10 +1260,19 @@ impl ShortcutAction for TranscribeAction {
                                 }
                             }
 
-                            // The user's hook only changes what gets pasted;
-                            // history above keeps the text as produced.
+                            // Spoken commands and snippets only change what gets
+                            // pasted; history above keeps the text as produced.
+                            let parsed = voice_commands::apply(
+                                &processed.final_text,
+                                command_settings(&get_settings(&ah)),
+                            );
+                            let spoken = parsed.command;
+                            let expanded =
+                                crate::commands::snippets::expand_for_dictation(&ah, parsed.text);
+
+                            // The user's hook sees the text as it will be pasted.
                             let Some(final_text) = complete_unless_cancelled(
-                                crate::transcription_hook::apply(&ah, processed.final_text),
+                                crate::transcription_hook::apply(&ah, expanded),
                                 || rm.was_cancelled_since(cancel_generation),
                             )
                             .await
@@ -1251,7 +1283,9 @@ impl ShortcutAction for TranscribeAction {
                                 return;
                             };
 
-                            if final_text.is_empty() {
+                            // "press send" on its own leaves no text, but is still
+                            // an instruction to press the key.
+                            if final_text.is_empty() && spoken.is_none() {
                                 finish_without_text(&ah, input_silent, sample_count, stop_time);
                             } else {
                                 let words = final_text.split_whitespace().count();
@@ -1280,46 +1314,50 @@ impl ShortcutAction for TranscribeAction {
                                         // UI while this paste ran.
                                         let owns_ui =
                                             || RECORDING_SESSION.load(Ordering::SeqCst) == session;
-                                        let (outcome, notice) =
-                                            match utils::paste(final_text, ah_clone.clone()) {
-                                                Ok(utils::PasteOutcome::Pasted) => {
-                                                    debug!(
-                                                        "Text pasted successfully in {:?}",
-                                                        paste_time.elapsed()
+                                        let pasted = if final_text.is_empty() {
+                                            Ok(utils::PasteOutcome::Pasted)
+                                        } else {
+                                            utils::paste(final_text, ah_clone.clone())
+                                        };
+                                        let (outcome, notice) = match pasted {
+                                            Ok(utils::PasteOutcome::Pasted) => {
+                                                debug!(
+                                                    "Text pasted successfully in {:?}",
+                                                    paste_time.elapsed()
+                                                );
+                                                // Leave a newer session's notice alone.
+                                                if owns_ui() {
+                                                    notices::clear(
+                                                        &ah_clone,
+                                                        NoticeSource::Dictation,
                                                     );
-                                                    // Leave a newer session's notice alone.
-                                                    if owns_ui() {
-                                                        notices::clear(
-                                                            &ah_clone,
-                                                            NoticeSource::Dictation,
-                                                        );
-                                                    }
-                                                    let notice = post_process_failed.then(|| {
-                                                        Notice::new(
-                                                            NoticeCode::PostProcessFailed,
-                                                            NoticeSource::Dictation,
-                                                        )
-                                                    });
-                                                    (TranscriptionOutcome::Typed, notice)
                                                 }
-                                                Ok(utils::PasteOutcome::Blocked) => (
+                                                let notice = post_process_failed.then(|| {
+                                                    Notice::new(
+                                                        NoticeCode::PostProcessFailed,
+                                                        NoticeSource::Dictation,
+                                                    )
+                                                });
+                                                (TranscriptionOutcome::Typed, notice)
+                                            }
+                                            Ok(utils::PasteOutcome::Blocked) => (
+                                                TranscriptionOutcome::Failed,
+                                                Some(Notice::new(
+                                                    NoticeCode::PasteBlockedElevated,
+                                                    NoticeSource::Dictation,
+                                                )),
+                                            ),
+                                            Err(e) => {
+                                                error!("Failed to paste transcription: {}", e);
+                                                (
                                                     TranscriptionOutcome::Failed,
                                                     Some(Notice::new(
-                                                        NoticeCode::PasteBlockedElevated,
+                                                        NoticeCode::PasteFailed,
                                                         NoticeSource::Dictation,
                                                     )),
-                                                ),
-                                                Err(e) => {
-                                                    error!("Failed to paste transcription: {}", e);
-                                                    (
-                                                        TranscriptionOutcome::Failed,
-                                                        Some(Notice::new(
-                                                            NoticeCode::PasteFailed,
-                                                            NoticeSource::Dictation,
-                                                        )),
-                                                    )
-                                                }
-                                            };
+                                                )
+                                            }
+                                        };
                                         log::info!(
                                             "{}",
                                             format_timing_line(
@@ -1333,7 +1371,25 @@ impl ShortcutAction for TranscribeAction {
                                                 words,
                                             )
                                         );
+                                        let follow_up = follow_up_command(
+                                            spoken,
+                                            &get_settings(&ah_clone),
+                                            outcome == TranscriptionOutcome::Typed,
+                                        );
+                                        // The wait before a send takes the overlay
+                                        // for its cancel button, so a notice for
+                                        // this dictation stays in the tray and
+                                        // footer instead.
+                                        let sending = follow_up == Some(TrailingCommand::PressSend);
                                         match (owns_ui(), notice) {
+                                            (true, notice) if sending => {
+                                                if let Some(notice) = notice {
+                                                    notices::raise_without_overlay(
+                                                        &ah_clone, notice,
+                                                    );
+                                                }
+                                                utils::show_sending_overlay(&ah_clone);
+                                            }
                                             (true, Some(notice)) => {
                                                 notices::raise(&ah_clone, notice)
                                             }
@@ -1354,6 +1410,29 @@ impl ShortcutAction for TranscribeAction {
                                             sample_count,
                                             stop_time,
                                         );
+                                        match follow_up {
+                                            Some(TrailingCommand::PressEnter) => {
+                                                if let Err(e) = utils::press_enter(&ah_clone) {
+                                                    warn!("Spoken press enter failed: {e}");
+                                                }
+                                            }
+                                            Some(TrailingCommand::PressSend) => {
+                                                let go =
+                                                    crate::send_countdown::wait_to_send(|| {
+                                                        !owns_ui()
+                                                    });
+                                                // A newer session may own the overlay by now.
+                                                if owns_ui() {
+                                                    utils::hide_recording_overlay(&ah_clone);
+                                                }
+                                                if go {
+                                                    if let Err(e) = utils::press_enter(&ah_clone) {
+                                                        warn!("Spoken press send failed: {e}");
+                                                    }
+                                                }
+                                            }
+                                            None => {}
+                                        }
                                     })
                                     .map(|_| ())
                                     .unwrap_or_else(|e| {
@@ -1959,5 +2038,27 @@ mod tests {
         assert!(!should_use_streaming_overlay(OverlayStyle::Live, false));
         assert!(!should_use_streaming_overlay(OverlayStyle::Minimal, true));
         assert!(!should_use_streaming_overlay(OverlayStyle::None, true));
+    }
+
+    #[test]
+    fn a_spoken_key_follows_only_a_paste_that_arrived_and_never_doubles_auto_submit() {
+        use super::{follow_up_command, TrailingCommand};
+        use crate::settings::PasteMethod;
+
+        let mut settings = get_default_settings();
+        settings.paste_method = PasteMethod::CtrlV;
+        let send = Some(TrailingCommand::PressSend);
+
+        assert_eq!(follow_up_command(send, &settings, true), send);
+        assert_eq!(follow_up_command(None, &settings, true), None);
+        // The paste did not arrive: nothing to send.
+        assert_eq!(follow_up_command(send, &settings, false), None);
+        // Nothing was pasted at all.
+        settings.paste_method = PasteMethod::None;
+        assert_eq!(follow_up_command(send, &settings, true), None);
+        // Auto-submit already presses Enter after every paste.
+        settings.paste_method = PasteMethod::CtrlV;
+        settings.auto_submit = true;
+        assert_eq!(follow_up_command(send, &settings, true), None);
     }
 }

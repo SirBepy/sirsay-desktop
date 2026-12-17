@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   BookText,
   Cog,
+  MessageSquareText,
   FlaskConical,
   History,
   Info,
@@ -17,6 +18,7 @@ import {
   AdvancedSettings,
   HistorySettings,
   GlossarySettings,
+  VoiceCommandsSettings,
   AboutSettings,
   PostProcessingSettings,
   ModelsSettings,
@@ -57,6 +59,12 @@ export const SECTIONS_CONFIG = {
     labelKey: "sidebar.glossary",
     icon: BookText,
     component: GlossarySettings,
+    enabled: () => true,
+  },
+  voice: {
+    labelKey: "sidebar.voice",
+    icon: MessageSquareText,
+    component: VoiceCommandsSettings,
     enabled: () => true,
   },
   models: {

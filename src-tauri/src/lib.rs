@@ -26,15 +26,18 @@ pub mod portable;
 #[cfg(target_os = "linux")]
 mod primary_selection;
 mod secure_input;
+mod send_countdown;
 mod settings;
 mod shortcut;
 mod signal_handle;
+mod snippets;
 mod system_languages;
 mod transcription_coordinator;
 mod transcription_hook;
 mod tray;
 mod tray_i18n;
 mod utils;
+mod voice_commands;
 pub mod webkit_renderer;
 
 pub use cli::CliArgs;
@@ -840,6 +843,12 @@ pub fn run(cli_args: CliArgs) {
             commands::glossary::save_glossary_entry,
             commands::glossary::delete_glossary_entry,
             commands::glossary::undo_learned_words,
+            commands::snippets::get_snippets,
+            commands::snippets::save_snippet,
+            commands::snippets::delete_snippet,
+            shortcut::change_voice_line_breaks_setting,
+            shortcut::change_voice_press_enter_setting,
+            shortcut::change_voice_press_send_setting,
             commands::history::get_audio_file_path,
             commands::history::delete_history_entry,
             commands::history::retry_history_entry_transcription,
